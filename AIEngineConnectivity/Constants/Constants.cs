@@ -103,12 +103,12 @@ namespace AIEngineConnectivity.Constants
     public static class STTConstants
     {
         public const string ModelsFolder = "Models";
-        public const string ModelFolder = "Models/sherpa-nemotron-streaming-en-0.6b-int8";
+        public const string ModelFolder = "Models/sherpa-nemo-fastconformer-en-480ms-int8";
         public const string EncoderFileName = "encoder.int8.onnx";
         public const string DecoderFileName = "decoder.int8.onnx";
         public const string JoinerFileName = "joiner.int8.onnx";
         public const string TokensFileName = "tokens.txt";
-        public const string ModelBaseDownloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-nemotron-speech-streaming-en-0.6b-int8-2026-01-14/resolve/main";
+        public const string ModelBaseDownloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8/resolve/main";
     }
 
     public static class Connection
