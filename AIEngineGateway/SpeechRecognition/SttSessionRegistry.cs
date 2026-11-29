@@ -29,13 +29,27 @@ public sealed class SttSessionRegistry
     {
         if (_activeSessions.TryRemove(sessionId, out var context))
         {
-            context.Cts.Cancel();
+            // 1. Stop new incoming RTP audio (Real Time Transport Protocol).
             context.PeerConnection.Close("Session closed by user or timeout");
-            await context.Session.CompleteInputAsync();
+
+            // 2. Flush tail audio and emit any remaining final transcript before stopping the pump
+            try
+            {
+                await context.Session.CompleteInputAsync();
+                await Task.Delay(150);
+            }
+            catch
+            {
+                // Ensure cleanup still proceeds even if client already disconnected
+            }
+
+            // 3. Cancel background tasks and release native resources
+            context.Cts.Cancel();
             await context.Session.DisposeAsync();
             context.Cts.Dispose();
             return true;
         }
+
         return false;
     }
 }

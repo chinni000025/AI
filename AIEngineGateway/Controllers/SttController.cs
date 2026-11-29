@@ -37,10 +37,10 @@ public class SttController : ControllerBase
             var sessionOptions = new SttSessionOptions(SessionId: request.SessionId, UserId: request.ConnectionId);
             var session = await _sessionFactory.CreateAsync(sessionOptions, cancellationToken);
 
-            var cts = new CancellationTokenSource();
-            var (peerConnection, sdpAnswer) = await WebRtcAudioIngress.CreateReceiverPeerAsync(request.SdpOffer, session, _webRtcLogger, cts.Token);
+            var cancellationTokenSource = new CancellationTokenSource();
+            var (peerConnection, sdpAnswer) = await WebRtcAudioIngress.CreateReceiverPeerAsync(request.SdpOffer, session, _webRtcLogger, cancellationTokenSource.Token);
 
-            var context = new ActiveSttContext(request.SessionId, request.ConnectionId, session, peerConnection, cts);
+            var context = new ActiveSttContext(request.SessionId, request.ConnectionId, session, peerConnection, cancellationTokenSource);
 
             _sessionRegistry.Register(context);
 
@@ -49,8 +49,8 @@ public class SttController : ControllerBase
             // Start SignalR transcript pump in background for this session
             _ = Task.Run(async () =>
             {
-                await _transcriptPump.StartAsync(session, request.ConnectionId, userId, cts.Token);
-            }, cts.Token);
+                await _transcriptPump.StartAsync(session, request.ConnectionId, userId, cancellationTokenSource.Token);
+            }, cancellationTokenSource.Token);
 
             return Ok(new { sdpAnswer });
         }

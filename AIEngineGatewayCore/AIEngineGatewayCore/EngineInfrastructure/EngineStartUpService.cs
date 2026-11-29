@@ -1,6 +1,7 @@
 ﻿using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.Services;
+using AIEngineConnectivity.SpeechRecognition;
 using AIEngineGateway.Hub;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,8 +39,8 @@ namespace AIEngineGateway.EngineInfrastructure
             {
                 await _startUpMigrations.ApplyMigrations();
                 using var scope = _serviceProvider.CreateAsyncScope();
-                var whisperService = scope.ServiceProvider.GetRequiredService<IWhisperService>();
-                await whisperService.InitializeAsync();
+                var engineSpeechRecognizationService = scope.ServiceProvider.GetRequiredService<ISpeechModelProvisioner>();
+                await engineSpeechRecognizationService.InitializeAsync();
                 _engineState.IsEngineReady = true;
                 await _hubContext.Clients.All.SendAsync(EngineConstants.EngineStateChanged, new
                 {

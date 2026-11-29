@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Constants;
+using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.Services;
 using AIEngineConnectivity.SpeechRecognition;
 using AIEngineGateway.Hub;
@@ -11,10 +11,12 @@ public sealed class TranscriptPump
 {
     private readonly IHubContext<NotificationHub> _hubContext;
     private readonly IUserSessionManager? _userSessionManager;
+    private readonly ILogger<TranscriptPump> _logger;
 
-    public TranscriptPump(IHubContext<NotificationHub> hubContext, IServiceProvider serviceProvider)
+    public TranscriptPump(IHubContext<NotificationHub> hubContext, IServiceProvider serviceProvider, ILogger<TranscriptPump> logger)
     {
         _hubContext = hubContext;
+        _logger = logger;
         _userSessionManager = serviceProvider.GetService<IUserSessionManager>();
     }
 
@@ -24,41 +26,27 @@ public sealed class TranscriptPump
         {
             await foreach (var transcriptEvent in session.ReadTranscriptsAsync(cancellationToken))
             {
-                if (!string.IsNullOrEmpty(connectionId))
+                if (!string.IsNullOrWhiteSpace(connectionId))
                 {
-                    await _hubContext.Clients.Client(connectionId).SendAsync(EngineConstants.TranscriptReceived,
-                        transcriptEvent, cancellationToken);
+                    await _hubContext.Clients
+                        .Client(connectionId)
+                        .SendAsync(EngineConstants.TranscriptReceived, transcriptEvent, cancellationToken);
                 }
-
-                if (!string.IsNullOrEmpty(userId))
+                else if (!string.IsNullOrWhiteSpace(userId))
                 {
-                    await _hubContext.Clients.User(userId).SendAsync(EngineConstants.TranscriptReceived,
-                        transcriptEvent, cancellationToken);
-
-                    if (_userSessionManager != null && !string.IsNullOrEmpty(connectionId))
-                    {
-                        var connections = _userSessionManager.GetConnections(userId, connectionId);
-                        if (connections != null)
-                        {
-                            foreach (var conn in connections)
-                            {
-                                if (conn != connectionId)
-                                {
-                                    await _hubContext.Clients.Client(conn).SendAsync(EngineConstants.TranscriptReceived, transcriptEvent, cancellationToken);
-                                }
-                            }
-                        }
-                    }
+                    await _hubContext.Clients
+                        .User(userId)
+                        .SendAsync(EngineConstants.TranscriptReceived, transcriptEvent, cancellationToken);
                 }
-
-                // Also publish to All so any active connection for this session receives it
-                await _hubContext.Clients.All.SendAsync(EngineConstants.TranscriptReceived, transcriptEvent, cancellationToken);
             }
         }
-        catch (OperationCanceledException) { }
-        catch
+        catch (OperationCanceledException)
         {
-            throw;
+            // Expected when the STT session closes
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "TranscriptPump failed for session {SessionId}", session.SessionId);
         }
     }
 }
