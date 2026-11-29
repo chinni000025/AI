@@ -49,7 +49,7 @@
             </g>
 
             <!-- Traveling Energy Pulses Along Traces -->
-            <g class="vh-circuit-pulses" filter="url(#vhNeonGlow)">
+            <g class="vh-circuit-pulses">
                 <polyline class="vh-pulse-line vh-pulse-line--1" points="40,145 255,145 335,225 565,225 655,315" />
                 <polyline class="vh-pulse-line vh-pulse-line--2" points="1560,145 1345,145 1265,225 1035,225 945,315" />
                 <polyline class="vh-pulse-line vh-pulse-line--3" points="45,735 280,735 375,620 555,620 645,530" />
@@ -189,9 +189,9 @@
                             [attr.stroke-dashoffset]="audioGaugeOffset" />
                     </svg>
                     <div class="vh-dial__core">
-                        <span class="vh-dial__micro">INPUT RX</span>
+                        <span class="vh-dial__micro">RX GAIN</span>
                         <span class="vh-dial__val">{{ isMuted ? 'MUTE' : audioLevelPercent + '%' }}</span>
-                        <span class="vh-dial__micro">SENS {{ isUserSpeaking ? 'PEAK' : 'NORM' }}</span>
+                        <span class="vh-dial__micro">{{ isUserSpeaking ? 'ACTIVE' : 'READY' }}</span>
                     </div>
                 </div>
 
@@ -258,8 +258,9 @@
                         <circle class="vh-dial__seg vh-dial__seg--outer" cx="50" cy="50" r="42" />
                     </svg>
                     <div class="vh-dial__core">
-                        <span class="vh-dial__micro">TURNS // WORDS</span>
-                        <span class="vh-dial__val vh-dial__val--sm">{{ utteranceCount }} / {{ wordCount }}</span>
+                        <span class="vh-dial__micro">TURNS</span>
+                        <span class="vh-dial__val vh-dial__val--sm">{{ utteranceCount }}</span>
+                        <span class="vh-dial__micro">{{ wordCount }} WDS</span>
                     </div>
                 </div>
 
@@ -307,7 +308,12 @@
                 </div>
 
                 <!-- Concentric Animated Robotic Core -->
-                <div class="vh-reactor-shell">
+                <div class="vh-reactor-shell" [style.--vh-energy]="voiceEnergy">
+                    <!-- GPU-Composited Reactive Energy Halo & Conic Radar Sweep -->
+                    <span class="vh-energy-halo" aria-hidden="true"></span>
+                    <span class="vh-voice-corona" aria-hidden="true"></span>
+                    <span class="vh-radar-sweep" aria-hidden="true"></span>
+
                     <!-- Expanding Acoustic Shockwave Ripples -->
                     <span class="vh-ripple vh-ripple--1"></span>
                     <span class="vh-ripple vh-ripple--2"></span>
@@ -387,10 +393,17 @@
                         </svg>
                         <span class="vh-core-btn__caption">MUTED</span>
                         } @else {
-                        <!-- Active Robotic Microphone Core -->
-                        <svg class="vh-core-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <!-- Active Robotic Microphone + Live Symmetric Equalizer Core -->
+                        <svg class="vh-core-icon" [class.vh-core-icon--compact]="interactionPhase === 'listening'" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v6a2 2 0 1 0 4 0V5a2 2 0 0 0-2-2zm-7 9h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V21h3v2H8v-2h3v-2.08A7 7 0 0 1 5 12z" />
                         </svg>
+                        @if (interactionPhase === 'listening') {
+                        <div class="vh-core-bars" aria-hidden="true">
+                            @for (cBar of coreVoiceBars; track $index) {
+                            <span class="vh-core-bars__item" [style.--cb-lvl]="cBar"></span>
+                            }
+                        </div>
+                        }
                         <span class="vh-core-btn__caption">{{ interactionPhase === 'listening' ? 'LIVE' : 'ENGAGE' }}</span>
                         }
                     </button>
@@ -411,6 +424,14 @@
                         <span class="vh-pin__label">NEURAL TTS</span>
                     </div>
                 </div>
+            </div>
+
+            <!-- Flowing Holographic Vocal Waveform Ribbon -->
+            <div class="vh-voice-ribbon" [class.vh-voice-ribbon--active]="interactionPhase === 'listening' || isAiSpeaking" aria-hidden="true">
+                <svg class="vh-voice-ribbon__svg" viewBox="0 0 560 44" preserveAspectRatio="none">
+                    <path class="vh-ribbon-line vh-ribbon-line--secondary" [attr.d]="voiceRibbonSecondary" />
+                    <path class="vh-ribbon-line vh-ribbon-line--primary" [attr.d]="voiceRibbonPrimary" />
+                </svg>
             </div>
 
             <!-- Live Transcript & AI Response Console -->

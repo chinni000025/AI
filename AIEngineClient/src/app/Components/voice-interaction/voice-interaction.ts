@@ -29,7 +29,8 @@ export type VoiceInteractionPhase =
 })
 export class VoiceInteraction implements OnInit, OnDestroy {
     readonly rulerTicks: readonly number[] = Array.from({ length: 30 }, (_, i) => i + 1);
-    waveformBars: number[] = Array.from({ length: 28 }, () => 12);
+    waveformBars: number[] = Array.from({ length: 28 }, () => 18);
+    coreVoiceBars: number[] = [28, 45, 70, 92, 70, 45, 28];
 
     sttState: SttSessionState = 'idle';
     sttError: SttError | null = null;
@@ -52,6 +53,7 @@ export class VoiceInteraction implements OnInit, OnDestroy {
     // Live HUD Audio & Telemetry state
     isMuted = false;
     isUserSpeaking = false;
+    voiceEnergy = 0;
     audioLevelPercent = 0;
     elapsedSeconds = 0;
     activeTickNumber = 1;
@@ -60,6 +62,8 @@ export class VoiceInteraction implements OnInit, OnDestroy {
     currentDateDay = '';
     oscilloscopePath = 'M 0 32 L 280 32';
     ttsWavePath = 'M 0 32 L 280 32';
+    voiceRibbonPrimary = 'M 0 22 L 560 22';
+    voiceRibbonSecondary = 'M 0 22 L 560 22';
 
     private readonly destroy$ = new Subject<void>();
     private returnConversationId: string | null = null;
@@ -78,6 +82,9 @@ export class VoiceInteraction implements OnInit, OnDestroy {
     private analyserNode: AnalyserNode | null = null;
     private freqDataBuffer: Uint8Array<ArrayBuffer> | null = null;
     private timeDataBuffer: Uint8Array<ArrayBuffer> | null = null;
+    private smoothedBars: number[] = Array.from({ length: 28 }, () => 12);
+    private smoothedEnergy = 0;
+    private speakingHangoverUntilMs = 0;
     private lastHudFrameMs = 0;
     private ttsWavePhase = 0;
 
@@ -204,7 +211,7 @@ export class VoiceInteraction implements OnInit, OnDestroy {
     get activeModeShort(): string {
         switch (this.interactionPhase) {
             case 'initializing': return 'INIT';
-            case 'listening': return this.isUserSpeaking ? 'VOCAL' : 'LIVE';
+            case 'listening': return this.isMuted ? 'MUTE' : 'LIVE';
             case 'processing': return 'THINK';
             case 'speaking': return 'TTS';
             case 'error': return 'FAULT';
@@ -222,8 +229,7 @@ export class VoiceInteraction implements OnInit, OnDestroy {
             case 'reconnecting': return 'RE-SYNCHRONIZING AUDIO STREAM';
             case 'stopping': return 'FINALIZING NEURAL TRANSCRIPT';
             case 'listening':
-                if (this.isMuted) return 'AUDIO INPUT MUTED // STANDBY';
-                return this.isUserSpeaking ? 'SPEECH CAPTURE IN PROGRESS' : 'VOICE LINK ACTIVE // LISTENING';
+                return this.isMuted ? 'AUDIO INPUT MUTED // STANDBY' : 'VOICE LINK ACTIVE // LISTENING';
             case 'error': return 'AUDIO LINK FAULT DETECTED';
             case 'idle':
             default: return this.hasTranscript ? 'TRANSCRIPTION CAPTURED' : 'VOICE CORE ARMED';
@@ -668,19 +674,22 @@ export class VoiceInteraction implements OnInit, OnDestroy {
         const ctx = new AudioCtx();
         const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 128;
-        analyser.smoothingTimeConstant = 0.75;
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.82;
         source.connect(analyser);
 
         this.audioContext = ctx;
         this.analyserNode = analyser;
         this.freqDataBuffer = new Uint8Array(analyser.frequencyBinCount);
         this.timeDataBuffer = new Uint8Array(analyser.fftSize);
+        this.smoothedBars = Array.from({ length: 28 }, () => 12);
+        this.smoothedEnergy = 0;
+        this.speakingHangoverUntilMs = 0;
 
         this.ngZone.runOutsideAngular(() => {
             const renderLoop = (ts: number) => {
                 this.animationFrameId = requestAnimationFrame(renderLoop);
-                if (ts - this.lastHudFrameMs < 45) return;
+                if (ts - this.lastHudFrameMs < 35) return; // Smooth ~28fps GPU-composited audio animation
                 this.lastHudFrameMs = ts;
 
                 if (!this.analyserNode || !this.freqDataBuffer || !this.timeDataBuffer) return;
@@ -694,40 +703,104 @@ export class VoiceInteraction implements OnInit, OnDestroy {
                     sumSquares += normalized * normalized;
                 }
                 const rms = Math.sqrt(sumSquares / this.timeDataBuffer.length);
-                const level = this.isMuted ? 0 : Math.min(100, Math.round(rms * 280));
-                const speakingNow = !this.isMuted && this.sttState === 'listening' && level > 10;
+                const rawEnergy = this.isMuted ? 0 : Math.min(1, rms * 3.8);
 
-                const bars: number[] = [];
-                const step = Math.max(1, Math.floor(this.freqDataBuffer.length / 28));
-                for (let b = 0; b < 28; b++) {
-                    const val = this.isMuted ? 6 : Math.max(10, Math.round((this.freqDataBuffer[b * step] / 255) * 100));
-                    bars.push(val);
+                // Smooth exponential envelope: responsive attack, silky release
+                const alpha = rawEnergy > this.smoothedEnergy ? 0.36 : 0.14;
+                this.smoothedEnergy = this.smoothedEnergy + (rawEnergy - this.smoothedEnergy) * alpha;
+                const level = Math.round(this.smoothedEnergy * 100);
+
+                // Hysteresis + 700ms hangover so VAD does not flicker between words
+                const nowMs = performance.now();
+                let speakingNow = false;
+                if (!this.isMuted && this.sttState === 'listening') {
+                    if (level >= 10) {
+                        this.speakingHangoverUntilMs = nowMs + 700;
+                        speakingNow = true;
+                    } else if (nowMs < this.speakingHangoverUntilMs) {
+                        speakingNow = true;
+                    }
                 }
 
+                // Map speech-band FFT bins cleanly with flowing radial symmetry + ambient scan wave
+                const rawBars: number[] = [];
+                this.ttsWavePhase += 0.16;
+                for (let b = 0; b < 28; b++) {
+                    if (this.isMuted) {
+                        rawBars.push(8);
+                        continue;
+                    }
+                    const halfIdx = b < 14 ? b : 27 - b;
+                    const binIdx = Math.min(this.freqDataBuffer.length - 1, 1 + Math.floor((halfIdx * 28) / 14));
+                    const fftBoost = Math.min(100, (this.freqDataBuffer[binIdx] / 255) * 145);
+                    const ambient = 18 + Math.sin(this.ttsWavePhase + b * 0.45) * 9;
+                    rawBars.push(Math.max(ambient, fftBoost));
+                }
+
+                const bars: number[] = [];
+                for (let b = 0; b < 28; b++) {
+                    const prev = rawBars[(b + 27) % 28];
+                    const next = rawBars[(b + 1) % 28];
+                    const spatialTarget = prev * 0.22 + rawBars[b] * 0.56 + next * 0.22;
+                    const barAlpha = spatialTarget > this.smoothedBars[b] ? 0.4 : 0.18;
+                    const smoothed = this.smoothedBars[b] + (spatialTarget - this.smoothedBars[b]) * barAlpha;
+                    this.smoothedBars[b] = smoothed;
+                    bars.push(Math.round(smoothed));
+                }
+
+                // 7 symmetric inner core equalizer bars for clear user-friendly feedback
+                const coreIndices = [1, 3, 5, 7, 5, 3, 1];
+                const nextCoreBars = coreIndices.map((idx, pos) => {
+                    if (this.isMuted) return 15;
+                    const idleBreath = 24 + Math.sin(this.ttsWavePhase * 1.1 + pos * 0.7) * 14;
+                    const speechHeight = Math.min(100, (bars[idx] ?? 20) * 0.85 + this.smoothedEnergy * 45);
+                    return Math.round(Math.max(idleBreath, speechHeight));
+                });
+
+                // Build smooth RX & TX SVG oscilloscope wave paths (width 280, center y=32)
                 const rxPoints: string[] = [];
                 const txPoints: string[] = [];
-                this.ttsWavePhase += 0.22;
                 const sampleStep = Math.max(1, Math.floor(this.timeDataBuffer.length / 28));
                 for (let p = 0; p <= 28; p++) {
                     const x = p * 10;
                     const idx = Math.min(this.timeDataBuffer.length - 1, p * sampleStep);
-                    const amp = this.isMuted ? 0 : ((this.timeDataBuffer[idx] - 128) / 128) * 26;
-                    const rxY = (32 + amp).toFixed(1);
+                    const rawAmp = this.isMuted ? 0 : ((this.timeDataBuffer[idx] - 128) / 128) * 26;
+                    const gatedAmp = rawAmp * Math.max(0.18, Math.min(1, this.smoothedEnergy * 2.6));
+                    const rxY = (32 + gatedAmp).toFixed(1);
                     rxPoints.push(`${p === 0 ? 'M' : 'L'} ${x} ${rxY}`);
 
                     const ttsAmp = this.isAiSpeaking
                         ? Math.sin(this.ttsWavePhase + p * 0.55) * 20
-                        : Math.sin(this.ttsWavePhase * 0.5 + p * 0.35) * 2.5;
+                        : Math.sin(this.ttsWavePhase * 0.5 + p * 0.35) * 3.5;
                     const txY = (32 + ttsAmp).toFixed(1);
                     txPoints.push(`${p === 0 ? 'M' : 'L'} ${x} ${txY}`);
                 }
 
+                // Build flowing dual-sine Vocal Ribbon wave (560x44, zero flicker feathered ends)
+                const r1: string[] = [];
+                const r2: string[] = [];
+                const baseAmp1 = this.isMuted ? 1.5 : 3.5 + this.smoothedEnergy * 15;
+                const baseAmp2 = this.isMuted ? 1.0 : 2.5 + this.smoothedEnergy * 11;
+                for (let s = 0; s <= 40; s++) {
+                    const t = s / 40;
+                    const x = (t * 560).toFixed(0);
+                    const envelope = Math.sin(Math.PI * t);
+                    const y1 = 22 + Math.sin(t * 14 - this.ttsWavePhase * 1.3) * Math.cos(t * 5 + this.ttsWavePhase * 0.4) * baseAmp1 * envelope;
+                    const y2 = 22 + Math.sin(t * 10 + this.ttsWavePhase * 1.1) * baseAmp2 * envelope;
+                    r1.push(`${s === 0 ? 'M' : 'L'} ${x} ${y1.toFixed(1)}`);
+                    r2.push(`${s === 0 ? 'M' : 'L'} ${x} ${y2.toFixed(1)}`);
+                }
+
                 this.ngZone.run(() => {
+                    this.voiceEnergy = Number(this.smoothedEnergy.toFixed(3));
                     this.audioLevelPercent = level;
                     this.isUserSpeaking = speakingNow;
                     this.waveformBars = bars;
+                    this.coreVoiceBars = nextCoreBars;
                     this.oscilloscopePath = rxPoints.join(' ');
                     this.ttsWavePath = txPoints.join(' ');
+                    this.voiceRibbonPrimary = r1.join(' ');
+                    this.voiceRibbonSecondary = r2.join(' ');
                     this.cdr.markForCheck();
                 });
             };
@@ -745,6 +818,9 @@ export class VoiceInteraction implements OnInit, OnDestroy {
             this.audioContext = null;
         }
         this.analyserNode = null;
+        this.voiceEnergy = 0;
+        this.smoothedEnergy = 0;
+        this.speakingHangoverUntilMs = 0;
         this.audioLevelPercent = 0;
         this.isUserSpeaking = false;
     }
