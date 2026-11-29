@@ -1,8 +1,6 @@
 using AIEngineConnectivity.SpeechRecognition;
 using AIEngineSpeechRecognition.Configuration;
-using AIEngineSpeechRecognition.Hosting;
 using AIEngineSpeechRecognition.Transcription;
-using AIEngineSpeechRecognition.Vad;
 using Microsoft.Extensions.Options;
 
 namespace AIEngineSpeechRecognition.Sessions;
@@ -10,20 +8,19 @@ namespace AIEngineSpeechRecognition.Sessions;
 public sealed class StreamingSttSessionFactory : IStreamingSttSessionFactory
 {
     private readonly SpeechRecognitionOptions _options;
-    private readonly WhisperNetTranscriber _transcriber;
+    private readonly SherpaOnnxStreamingRecognizer _recognizer;
 
-    public StreamingSttSessionFactory(IOptions<SpeechRecognitionOptions> options, WhisperNetTranscriber transcriber)
+    public StreamingSttSessionFactory(IOptions<SpeechRecognitionOptions> options,
+        SherpaOnnxStreamingRecognizer recognizer)
     {
-        _options = options?.Value ?? new SpeechRecognitionOptions();
-        _transcriber = transcriber;
+        _options = options.Value;
+        _recognizer = recognizer;
     }
 
-    public ValueTask<IStreamingSttSession> CreateAsync(SttSessionOptions sessionOptions, CancellationToken cancellationToken = default)
+    public async ValueTask<IStreamingSttSession> CreateAsync(SttSessionOptions sessionOptions,
+        CancellationToken cancellationToken = default)
     {
-        var vadPath = SpeechModelProvisioner.ResolvePath(_options.Vad.ModelPath);
-        var vadRunner = new SileroOnnxVadRunner(vadPath);
-        var session = new StreamingSttSession(sessionOptions.SessionId, _options, _transcriber, vadRunner);
-
-        return ValueTask.FromResult<IStreamingSttSession>(session);
+        await _recognizer.EnsureInitializedAsync(cancellationToken);
+        return new StreamingSttSession(sessionOptions.SessionId, _options, _recognizer);
     }
 }

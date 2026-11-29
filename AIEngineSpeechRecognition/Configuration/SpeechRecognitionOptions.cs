@@ -7,41 +7,29 @@
         public int InputSampleRate { get; set; } = 48000;
         public int TargetSampleRate { get; set; } = 16000;
         public int Channels { get; set; } = 1;
-        public VadOptions Vad { get; set; } = new();
-        public UtteranceOptions Utterance { get; set; } = new();
-        public InterimOptions Interim { get; set; } = new();
-        public InferenceOptions Inference { get; set; } = new();
+        public SherpaStreamingOptions Streaming { get; set; } = new();
     }
 
-    public class VadOptions
+    public class SherpaStreamingOptions
     {
-        public string ModelPath { get; set; } = "Models/silero_vad.onnx";
-        public float SpeechStartThreshold { get; set; } = 0.10f;
-        public float SpeechContinueThreshold { get; set; } = 0.05f;
-        public int StartConfirmationFrames { get; set; } = 2;    // 2 consecutive frames (~64ms) to confirm speech
-        public int EndSilenceMilliseconds { get; set; } = 900;  // 900ms of silence before finalizing utterance
-        public int PreRollMilliseconds { get; set; } = 320;
-        public int MinimumSpeechMilliseconds { get; set; } = 200;
-        public int FrameSize { get; set; } = 512; // 32ms at 16kHz
-    }
+        /// <summary>
+        /// Threads per ONNX inference call. Keep conservative (2-4) so multiple concurrent callers do not thrash CPU.
+        /// </summary>
+        public int NumThreads { get; set; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
 
-    public class UtteranceOptions
-    {
-        public int MaximumDurationSeconds { get; set; } = 25; // Continuous speech can last up to 25s
-        public int MaximumSamples => MaximumDurationSeconds * 16000; // 400,000 samples
-    }
+        public string Provider { get; set; } = "cpu";
+        public string DecodingMethod { get; set; } = "greedy_search";
 
-    public class InterimOptions
-    {
-        public bool Enabled { get; set; } = true;
-        public int MinimumNewAudioMilliseconds { get; set; } = 150;
-        public int TargetIntervalMilliseconds { get; set; } = 200; // Emit live interim updates every 200ms
-    }
+        /// <summary>Silence (seconds) before any speech is decoded before endpointing.</summary>
+        public float Rule1MinTrailingSilence { get; set; } = 2.4f;
 
-    public class InferenceOptions
-    {
-        public int MaximumConcurrentOperations { get; set; } = 2;
-        public int QueueCapacity { get; set; } = 8;
-        public string ModelPath { get; set; } = "Models/ggml-base.en.bin";
+        /// <summary>Silence (seconds) after speech is decoded before finalizing the utterance.</summary>
+        public float Rule2MinTrailingSilence { get; set; } = 0.9f;
+
+        /// <summary>Maximum continuous utterance length (seconds) before forcing finalization.</summary>
+        public float Rule3MinUtteranceLength { get; set; } = 25.0f;
+
+        /// <summary>Minimum interval (ms) between emitting interim updates over SignalR.</summary>
+        public int InterimMinEmitIntervalMilliseconds { get; set; } = 120;
     }
 }

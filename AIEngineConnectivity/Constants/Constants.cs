@@ -100,18 +100,15 @@ namespace AIEngineConnectivity.Constants
         public static string SystemPrompt { get; set; } = EngineSystemPrompt.DefaultPrompt;
     }
 
-    public static class WhisperConstants
+    public static class STTConstants
     {
-        public const string WhisperModel = "ggml-base.en.bin";
-        public const string SilerioVADModel = "silero_vad.onnx";
         public const string ModelsFolder = "Models";
-        public const string AudioConverter = "FFmpeg";
-        public const string AudioExecutionFile = "ffmpeg.exe";
-        public const string Language = "en";
-        public const string SamplingRate = "-ar 16000"; // sampling rate 16khz..
-        public const string Channel = "-ac 1";
-        public const string AudioCode = "-c:a pcm_s16le"; //uses pluse code modulation 16 bit samples with little ending.
-        public const string SileroVadDownloadUrl = "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx";
+        public const string ModelFolder = "Models/sherpa-nemotron-streaming-en-0.6b-int8";
+        public const string EncoderFileName = "encoder.int8.onnx";
+        public const string DecoderFileName = "decoder.int8.onnx";
+        public const string JoinerFileName = "joiner.int8.onnx";
+        public const string TokensFileName = "tokens.txt";
+        public const string ModelBaseDownloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-nemotron-speech-streaming-en-0.6b-int8-2026-01-14/resolve/main";
     }
 
     public static class Connection

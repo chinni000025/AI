@@ -1,34 +1,28 @@
-﻿using AIEngineConnectivity.Constants;
-using AIEngineConnectivity.Services;
-using AIEngineConnectivity.SpeechRecognition;
+﻿using AIEngineConnectivity.SpeechRecognition;
+using AIEngineSpeechRecognition.Configuration;
 using AIEngineSpeechRecognition.Hosting;
-using AIEngineSpeechRecognition.Services;
 using AIEngineSpeechRecognition.Sessions;
 using AIEngineSpeechRecognition.Transcription;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace AIEngineSpeechRecognition.Extensions
 {
     public static class SpeechServiceExtensions
     {
-        public static IServiceCollection AddEngineSpeechRecognition(this IServiceCollection services)
+        public static IServiceCollection AddEngineSpeechRecognition(this IServiceCollection services, IConfiguration? configuration = null)
         {
-            services.AddSingleton<IWhisperService, WhisperService>();
-
-            // Live STT components with automatic model provisioning for new deployments
-            services.AddSingleton(sp =>
+            if (configuration is not null)
             {
-                var logger = sp.GetService<ILogger<WhisperNetTranscriber>>();
-                var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                var modelPath = Path.Combine(baseDirectory, WhisperConstants.ModelsFolder, WhisperConstants.WhisperModel);
+                services.Configure<SpeechRecognitionOptions>(configuration.GetSection(SpeechRecognitionOptions.SectionName));
+            }
+            else
+            {
+                services.AddOptions<SpeechRecognitionOptions>();
+            }
 
-                // Ensure Whisper and Silero VAD models are downloaded on the new environment
-                SpeechModelProvisioner.EnsureModelsReadyAsync(baseDirectory, logger).GetAwaiter().GetResult();
-
-                return new WhisperNetTranscriber(modelPath, maxConcurrent: 1);
-            });
-
+            services.AddSingleton<ISpeechModelProvisioner, SpeechModelProvisioner>();
+            services.AddSingleton<SherpaOnnxStreamingRecognizer>();
             services.AddSingleton<IStreamingSttSessionFactory, StreamingSttSessionFactory>();
 
             return services;

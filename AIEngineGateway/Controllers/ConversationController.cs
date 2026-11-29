@@ -16,14 +16,12 @@ namespace AIEngineGateway.Controllers
     public class ConversationController : ControllerBase
     {
         private readonly IConversationService _conversationService;
-        private readonly IWhisperService _whisperService;
         private readonly ILogger<ConversationController> _logger;
         private readonly IOutputCacheStore _outputCacheStore;
-        public ConversationController(IConversationService conversationService, IWhisperService whisperService,
+        public ConversationController(IConversationService conversationService,
             ILogger<ConversationController> logger, IOutputCacheStore outputCacheStore)
         {
             _conversationService = conversationService;
-            _whisperService = whisperService;
             _logger = logger;
             _outputCacheStore = outputCacheStore;
         }
@@ -185,23 +183,7 @@ namespace AIEngineGateway.Controllers
         [HttpPost("speech/transcribe")]
         public async Task<IActionResult> UploadAudio(IFormFile audioFile, CancellationToken cancellation)
         {
-            try
-            {
-                string tempInputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}_{audioFile.FileName}");
-
-                using (var stream = new FileStream(tempInputPath, FileMode.Create))
-                {
-                    await audioFile.CopyToAsync(stream);
-                }
-
-                var text = await _whisperService.TranscribeAudioAsync(tempInputPath, cancellation);
-                return Ok(new { text = text });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex.Message);
-                throw new Exception(ex.Message);
-            }
+            throw new NotImplementedException();
         }
 
         [HttpGet("GetArchiveChats")]
