@@ -9,6 +9,7 @@ import { EngineConstants, EngineRoutes } from './services/engine-route-constants
 import { engineConfiguredGuard } from './services/guards/engine-configured-guard';
 import { authGuard } from './services/guards/auth-guard';
 import { setupGuard } from './services/guards/setup-guard';
+import { VoiceInteraction } from './Components/voice-interaction/voice-interaction';
 
 export const routes: Routes = [
     { path: '', component: Identity, canActivate: [engineConfiguredGuard] },
@@ -18,5 +19,6 @@ export const routes: Routes = [
     { path: EngineRoutes.ForgetIdentity, component: ForgotIdentity },
     { path: EngineRoutes.ResetIdentity, component: ResetIdentity },
     { path: EngineRoutes.Processing, component: ProcessingView },
+    { path: EngineRoutes.VoiceInteraction, component: VoiceInteraction, canActivate: [authGuard] },
     { path: '**', redirectTo: '' },
 ];

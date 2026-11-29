@@ -427,11 +427,11 @@
                             }
                         </div>
 
-                        <button type="button" class="ps-pv-icon-btn" (click)="openVoiceModal()" title="Voice input">
+                        <button type="button" class="ps-pv-icon-btn" (click)="openVoiceMode()" title="Voice input">
                             <app-svg-mic></app-svg-mic>
                         </button>
                         <button type="button" class="ps-pv-send-btn ps-pv-send-btn--active"
-                            (click)="projectPromptText.trim() ? sendProjectMessage() : openVoiceModal()"
+                            (click)="projectPromptText.trim() ? sendProjectMessage() : openVoiceMode()"
                             [title]="projectPromptText.trim() ? 'Send' : 'Voice'">
                             @if (projectPromptText.trim()) {
                             <app-svg-send></app-svg-send>
@@ -742,7 +742,7 @@
                 </div>
 
                 <!-- Mic -->
-                <button class="ps-input-action ps-input-action--mic" title="Voice input" (click)="openVoiceModal()">
+                <button class="ps-input-action ps-input-action--mic" title="Voice input" (click)="openVoiceMode()">
                     <app-svg-mic></app-svg-mic>
                 </button>
 
@@ -766,128 +766,6 @@
 
     </main>
 </div>
-@if (isVoiceModalOpen) {
-<div class="vim-backdrop" (click)="closeVoiceModal()">
-    <div class="vim-panel" (click)="$event.stopPropagation()">
-        <div class="vim-header">
-            <div class="vim-header__label">
-                <span class="vim-header__icon">
-                    <app-svg-mic [width]="'16px'" [height]="'16px'"></app-svg-mic>
-                </span>
-                Voice Input
-            </div>
-            <button class="vim-close-btn" title="Close" (click)="closeVoiceModal()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                    stroke-linejoin="round">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-            </button>
-        </div>
-        <p class="vim-status-label"
-            [class.vim-status-label--listening]="sttState === 'listening'"
-            [class.vim-status-label--processing]="sttState === 'connecting' || sttState === 'stopping'"
-            [class.vim-status-label--error]="sttState === 'error'"
-            [class.vim-status-label--done]="sttState === 'idle' && hasSttTranscript">
-            {{ sttStatusLabel }}
-        </p>
-
-        <div class="vim-orb-area">
-            @if (sttState === 'listening') {
-            <span class="vim-ripple vim-ripple--1"></span>
-            <span class="vim-ripple vim-ripple--2"></span>
-            <span class="vim-ripple vim-ripple--3"></span>
-            }
-
-            <button class="vim-orb"
-                [class.vim-orb--listening]="sttState === 'listening'"
-                [class.vim-orb--processing]="sttState === 'connecting' || sttState === 'stopping'"
-                [class.vim-orb--error]="sttState === 'error'"
-                [disabled]="sttState === 'stopping' || isSttStarting"
-                (click)="toggleSttRecording()"
-                [title]="sttState === 'listening' ? 'Click to stop listening' : 'Click to start speaking'">
-
-                @if (sttState !== 'connecting' && sttState !== 'stopping') {
-                <svg class="vim-orb__icon" viewBox="0 0 24 24" fill="currentColor">
-                    <path
-                        d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v6a2 2 0 1 0 4 0V5a2 2 0 0 0-2-2zm-7 9h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V21h3v2H8v-2h3v-2.08A7 7 0 0 1 5 12z" />
-                </svg>
-                } @else {
-                <span class="vim-orb__spinner"></span>
-                }
-            </button>
-        </div>
-
-        <!-- Live Transcript Display -->
-        <div class="vim-transcript">
-            <div class="vim-transcript__card" [class.vim-transcript__card--active]="hasSttTranscript">
-                @if (hasSttTranscript) {
-                <p class="vim-transcript__text">
-                    <span class="vim-transcript__final">{{ sttFinalText }}</span>
-                    @if (sttInterimText) {
-                    <span class="vim-transcript__interim">
-                        {{ sttFinalText ? ' ' + sttInterimText : sttInterimText }}
-                        <span class="vim-interim-cursor" aria-hidden="true"></span>
-                    </span>
-                    }
-                </p>
-                } @else {
-                <p class="vim-transcript__placeholder">
-                    @if (sttState === 'listening') {
-                        Listening for speech…
-                    } @else if (sttState === 'error') {
-                        Click "Try again" to restart microphone.
-                    } @else {
-                        Your speech will appear here in real-time.
-                    }
-                </p>
-                }
-            </div>
-        </div>
-
-        <div class="vim-actions">
-            @if (hasSttTranscript) {
-            <button class="vim-btn vim-btn--primary" (click)="useVoiceTranscript()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                    stroke-linejoin="round">
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                </svg>
-                Use this text
-            </button>
-            }
-
-            @if (sttState === 'listening') {
-            <button class="vim-btn vim-btn--danger" (click)="stopSttSession()">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
-                    <rect x="4" y="4" width="16" height="16" rx="2" />
-                </svg>
-                Done speaking
-            </button>
-            } @else if (sttState === 'idle' || sttState === 'error') {
-            <button class="vim-btn vim-btn--primary" (click)="startSttSession()">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                    <path
-                        d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v6a2 2 0 1 0 4 0V5a2 2 0 0 0-2-2zm-7 9h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V21h3v2H8v-2h3v-2.08A7 7 0 0 1 5 12z" />
-                </svg>
-                {{ hasSttTranscript ? 'Speak more' : 'Start speaking' }}
-            </button>
-            }
-
-            <button class="vim-btn vim-btn--ghost" (click)="closeVoiceModal()">
-                Cancel
-            </button>
-        </div>
-        <p class="vim-hint">
-            @if (sttState === 'listening') { Speak clearly — speech is transcribed automatically as you talk. }
-            @if (sttState === 'connecting') { Establishing live audio stream… }
-            @if (sttState === 'stopping') { Finalizing transcript… }
-            @if (hasSttTranscript && sttState === 'idle') { Click "Use this text" to insert it into your prompt. }
-            @if (!hasSttTranscript && sttState === 'idle') { Click "Start speaking" or the mic to begin. }
-        </p>
-    </div>
-</div>
-}
 @if (isArchiveDialogOpen) {
 <app-archive-dialog (closed)="closeArchiveDialog()"></app-archive-dialog>
 }

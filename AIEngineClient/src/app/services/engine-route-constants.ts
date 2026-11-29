@@ -24,6 +24,7 @@ export class EngineRoutes {
     public static readonly ForgetIdentity = "forgot-identity";
     public static readonly ResetIdentity = "reset-identity";
     public static readonly Processing = "processing";
+    public static readonly VoiceInteraction = "voice-interaction";
 }
 
 export class EngineConstants {

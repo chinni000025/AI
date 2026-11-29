@@ -1,7 +1,7 @@
 import { Component, ElementRef, HostListener, ViewChild, AfterViewChecked, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationDialog } from '../dialogs/confirmation-dialog/confirmation-dialog';
-import { Buttons, CatalogModel, CatalogProvider, EngineConstants, EngineRoutes, HubConfiguration, HubEndpoints, WebRTC } from '../../services/engine-route-constants';
+import { Buttons, CatalogModel, CatalogProvider, EngineConstants, EngineRoutes, HubConfiguration, HubEndpoints } from '../../services/engine-route-constants';
 import { DialogService } from '../../services/dialog.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SignalRService } from '../../services/signalr-service';
@@ -44,11 +44,7 @@ import { AIProject, AIProjectInfo, ProjectConversationInfo } from '../../models/
 import { TokenService } from '../../services/token-service';
 import { ProjectService } from '../../services/project-service';
 import { ProjectSvg } from '../svgs/project-svg/project-svg';
-import { SttSessionService } from '../../services/STT/stt-session.service';
 import { SttMicrophoneService } from '../../services/STT/stt-microphone.service';
-import { SttWebRtcService } from '../../services/STT/stt-webrtc.service';
-import { SttError, SttSessionState, SttTranscriptEvent } from '../../models/stt.models';
-import { SttTranscriptStore } from '../../services/STT/stt-transcript-store';
 
 @Component({
     selector: 'app-prompt-space',
@@ -79,7 +75,7 @@ export class PromptSpace implements AfterViewChecked {
     isTyping = false;
     promptText = '';
 
-    isVoiceModalOpen = false;
+    private pendingAutoSendVoicePrompt = false;
     speakingMsgId: string | null = null;
     private speakStopTimeout?: any;
     private shouldScrollToBottom = false;
@@ -117,17 +113,6 @@ export class PromptSpace implements AfterViewChecked {
     isThinkMode = false;
     isProjectExiting = false;
     private readonly destroy$ = new Subject<void>();
-    sttState: SttSessionState = 'idle';
-    sttError: SttError | null = null;
-    isSttStarting = false;
-    sttInterimText = '';
-    sttFinalText = '';
-    sttConnectionState: RTCPeerConnectionState = 'new';
-    activeSttSessionId: string | null = null;
-    private sttOperationId = 0;
-    private interimStreamTimer: any = null;
-    private targetInterimWords: string[] = [];
-    private displayedInterimWords: string[] = [];
 
     constructor(private dialogService: DialogService,
         public themeService: ThemeService,
@@ -142,10 +127,7 @@ export class PromptSpace implements AfterViewChecked {
         private promptSpaceService: PromptSpaceService,
         private tokenService: TokenService,
         private projectService: ProjectService,
-        private sttSessionService: SttSessionService,
         private sttMicrophoneService: SttMicrophoneService,
-        private sttWebRtcService: SttWebRtcService,
-        private sttTranscriptStore: SttTranscriptStore,
     ) { }
 
     ngOnInit() {
@@ -176,17 +158,20 @@ export class PromptSpace implements AfterViewChecked {
             );
         });
 
+        this.consumeVoiceReturnState();
+
         this.route.paramMap.subscribe(params => {
             const conversationId = params.get(EngineConstants.ConversationId);
             if (conversationId && conversationId !== this.activeConversationId) {
                 this.loadConversation(conversationId);
+            } else if (!conversationId && this.pendingAutoSendVoicePrompt) {
+                this.pendingAutoSendVoicePrompt = false;
+                setTimeout(() => {
+                    this.sendMessage();
+                    this.cdr.markForCheck();
+                }, 50);
             }
         });
-
-        this.subscribeToSttSession();
-        this.subscribeToSttTranscript();
-        this.subscribeToSttConnection();
-        this.subscribeToSignalRTranscript();
     }
 
     getUserName(): string | null {
@@ -201,8 +186,6 @@ export class PromptSpace implements AfterViewChecked {
     }
 
     ngOnDestroy() {
-        this.sttOperationId++;
-        this.clearInterimStream();
         clearTimeout(this.enableTitleEditTimeout);
         clearTimeout(this.speakStopTimeout);
         clearTimeout(this.copiedMessageResetTimeout);
@@ -213,9 +196,6 @@ export class PromptSpace implements AfterViewChecked {
         }
         this.isEngineDriveDialogOpen = false;
         this.signalr.unsubscribeHub(HubEndpoints.NotificationHub, EngineConstants.ForceLogout);
-        this.signalr.unsubscribeHub(HubEndpoints.NotificationHub, EngineConstants.TranscriptReceived);
-        this.sttWebRtcService.close();
-        this.releaseSttMicrophone();
         this.destroy$.next();
         this.destroy$.complete();
     }
@@ -436,6 +416,12 @@ export class PromptSpace implements AfterViewChecked {
                 this.applyConversationModel(data.modelUsed);
                 this.cdr.markForCheck();
                 this.shouldScrollToBottom = true;
+
+                if (this.pendingAutoSendVoicePrompt) {
+                    this.pendingAutoSendVoicePrompt = false;
+                    this.sendMessage();
+                    this.cdr.markForCheck();
+                }
             }
         });
     }
@@ -456,396 +442,41 @@ export class PromptSpace implements AfterViewChecked {
         }
     }
 
-    openVoiceModal(): void {
-        this.sttTranscriptStore.reset();
-        this.resetSttTranscript();
-        this.isVoiceModalOpen = true;
-        this.cdr.markForCheck();
-        this.startSttSession();
-    }
+    private consumeVoiceReturnState(): void {
+        const navState = history.state as {
+            voiceTranscript?: string;
+            autoSendVoiceTranscript?: boolean;
+        } | null;
 
-    closeVoiceModal(): void {
-        this.sttOperationId++;
-        this.isVoiceModalOpen = false;
-        this.stopSttSession();
-        this.resetSttTranscript();
-        this.sttTranscriptStore.reset();
-        this.sttSessionService.reset();
-        this.cdr.markForCheck();
-    }
-
-    async toggleSttRecording(): Promise<void> {
-        if (this.sttState === 'listening' || this.sttState === 'connecting') {
-            this.stopSttSession();
-        } else if (this.sttState === 'idle' || this.sttState === 'error') {
-            await this.startSttSession();
-        }
-    }
-
-    useVoiceTranscript(): void {
-        const transcript = [this.sttFinalText.trim(), this.sttInterimText.trim()]
-            .filter(Boolean)
-            .join(' ');
-        if (!transcript) {
+        if (navState?.voiceTranscript === undefined || navState?.voiceTranscript === null) {
             return;
         }
 
-        this.promptText = this.appendTranscript(this.promptText, transcript);
-
-        this.stopSttSession();
-        this.closeVoiceModal();
+        const returnedText = navState.voiceTranscript.trim();
+        this.promptText = returnedText;
+        this.pendingAutoSendVoicePrompt = !!(navState.autoSendVoiceTranscript && returnedText);
+        history.replaceState({}, '');
         this.cdr.markForCheck();
     }
 
-    private appendTranscript(existingText: string, transcript: string): string {
-        const existing = existingText ?? '';
-        const recognized = transcript.trim();
+    openVoiceMode(): void {
+        // Prefetch microphone access immediately inside click gesture while navigating
+        void this.sttMicrophoneService.acquire().catch(() => null);
 
-        if (!recognized) {
-            return existing;
-        }
+        const existingPrompt = this.activeProject
+            ? (this.projectPromptText || this.promptText)
+            : this.promptText;
 
-        if (!existing.trim()) {
-            return recognized;
-        }
-
-        const separator = /\s$/.test(existing) ? '' : ' ';
-        return `${existing}${separator}${recognized}`;
-    }
-
-    private subscribeToSttSession(): void {
-        this.sttSessionService.state$
-            .pipe(takeUntil(this.destroy$))
-            .subscribe(state => {
-                this.sttState = state.state;
-                this.sttError = state.error;
-
-                this.cdr.markForCheck();
-            });
-    }
-
-    private releaseSttMicrophone(): void {
-        this.sttMicrophoneService.release();
-    }
-
-    private subscribeToSttTranscript(): void {
-        this.sttTranscriptStore.state$
-            .pipe(takeUntil(this.destroy$))
-            .subscribe(state => {
-                const newFinal = state.finalizedUtterances.join(' ');
-                if (newFinal !== this.sttFinalText) {
-                    this.sttFinalText = newFinal;
-                }
-
-                this.streamInterimLively(state.interimText);
-                this.cdr.markForCheck();
-            });
-    }
-
-    private streamInterimLively(targetText: string): void {
-        const clean = (targetText || '').trim();
-        if (!clean) {
-            this.clearInterimStream();
-            this.sttInterimText = '';
-            this.displayedInterimWords = [];
-            this.targetInterimWords = [];
-            this.cdr.markForCheck();
-            return;
-        }
-
-        const words = clean.split(/\s+/).filter(Boolean);
-        this.targetInterimWords = words;
-
-        // If displayed text is already ahead or diverged from target, synchronize base
-        if (this.displayedInterimWords.length > words.length ||
-            (this.displayedInterimWords.length > 0 && this.displayedInterimWords[0].toLowerCase() !== words[0].toLowerCase())) {
-            this.displayedInterimWords = words.slice(0, Math.max(0, words.length - 2));
-            this.sttInterimText = this.displayedInterimWords.join(' ');
-        }
-
-        if (!this.interimStreamTimer) {
-            this.tickStreamWord();
-        }
-    }
-
-    private tickStreamWord(): void {
-        this.clearInterimStream();
-
-        const step = () => {
-            if (this.displayedInterimWords.length < this.targetInterimWords.length) {
-                const nextIdx = this.displayedInterimWords.length;
-                this.displayedInterimWords.push(this.targetInterimWords[nextIdx]);
-                this.sttInterimText = this.displayedInterimWords.join(' ');
-                this.cdr.markForCheck();
-
-                if (this.displayedInterimWords.length < this.targetInterimWords.length) {
-                    const lag = this.targetInterimWords.length - this.displayedInterimWords.length;
-                    const delay = lag > 4 ? 25 : 55;
-                    this.interimStreamTimer = setTimeout(step, delay);
-                } else {
-                    this.interimStreamTimer = null;
-                }
-            } else {
-                this.interimStreamTimer = null;
+        this.router.navigate([`/${EngineRoutes.VoiceInteraction}`], {
+            state: {
+                conversationId: this.activeConversationId,
+                existingPromptText: existingPrompt
             }
-        };
-
-        step();
-    }
-
-    private clearInterimStream(): void {
-        if (this.interimStreamTimer) {
-            clearTimeout(this.interimStreamTimer);
-            this.interimStreamTimer = null;
-        }
-    }
-
-    private resetSttTranscript(): void {
-        this.clearInterimStream();
-        this.displayedInterimWords = [];
-        this.targetInterimWords = [];
-        this.sttInterimText = '';
-        this.sttFinalText = '';
-    }
-
-    get hasSttTranscript(): boolean {
-        return !!(this.sttInterimText.trim() || this.sttFinalText.trim());
-    }
-
-    private generateGuid(): string {
-        if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-            return crypto.randomUUID();
-        }
-        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-            const r = Math.random() * 16 | 0;
-            const v = c === 'x' ? r : (r & 0x3 | 0x8);
-            return v.toString(16);
         });
     }
 
-    private cleanupSttAudio(): void {
-        this.sttWebRtcService.close();
-        this.sttMicrophoneService.release();
-    }
-
-    async startSttSession(): Promise<void> {
-        if (this.isSttStarting) {
-            return;
-        }
-
-        if (!this.sttSessionService.begin()) {
-            return;
-        }
-
-        const operationId = ++this.sttOperationId;
-        this.isSttStarting = true;
-        try {
-            const stream = await this.sttMicrophoneService.acquire();
-
-            if (operationId !== this.sttOperationId) {
-                this.sttMicrophoneService.release();
-                return;
-            }
-
-            this.sttSessionService.markConnecting();
-            this.cdr.markForCheck();
-
-            // WebRTC initialization and backend signaling
-            const rtcConfig: RTCConfiguration = {
-                iceServers: [{ urls: WebRTC.STUNServer }]
-            };
-            this.sttWebRtcService.initialize(stream, rtcConfig);
-
-            const activeSessionId = this.generateGuid();
-            this.activeSttSessionId = activeSessionId;
-            this.sttTranscriptStore.startSession(activeSessionId);
-
-            // Forward ICE candidates to backend
-            this.sttWebRtcService.iceCandidate$
-                .pipe(takeUntil(this.destroy$))
-                .subscribe(candidate => {
-                    if (candidate && candidate.candidate && this.activeSttSessionId) {
-                        this.chatService.sendSttIceCandidate(
-                            this.activeSttSessionId,
-                            candidate.candidate,
-                            candidate.sdpMid,
-                            candidate.sdpMLineIndex
-                        ).subscribe({ error: () => { } });
-                    }
-                });
-
-            const offer = await this.sttWebRtcService.createOffer();
-            const connectionId = this.signalr.getConnectionId(HubEndpoints.NotificationHub) ?? this.tokenService.ensureSessionId();
-            this.chatService.sendSttOffer(activeSessionId, offer.sdp ?? '', connectionId)
-                .pipe(takeUntil(this.destroy$))
-                .subscribe({
-                    next: async (res: any) => {
-                        if (operationId !== this.sttOperationId) {
-                            return;
-                        }
-                        if (res?.sdpAnswer) {
-                            await this.sttWebRtcService.setRemoteDescription({
-                                type: 'answer',
-                                sdp: res.sdpAnswer
-                            });
-                            this.sttSessionService.markListening();
-                            this.cdr.markForCheck();
-                        }
-                    },
-                    error: (err: any) => {
-                        if (operationId !== this.sttOperationId) return;
-                        this.cleanupSttAudio();
-                        this.sttSessionService.fail({
-                            code: 'WEBRTC_SIGNALING_FAILED',
-                            message: err?.error?.error || err?.message || 'Failed to negotiate audio connection with server.',
-                            recoverable: true
-                        });
-                        this.cdr.markForCheck();
-                    }
-                });
-        } catch (error) {
-            if (operationId !== this.sttOperationId) {
-                return;
-            }
-            this.cleanupSttAudio();
-            this.sttSessionService.fail({
-                code: 'MICROPHONE_ACCESS_FAILED',
-                message: error instanceof Error
-                    ? error.message
-                    : 'Unable to access the microphone.',
-                recoverable: true
-            });
-        } finally {
-            this.isSttStarting = false;
-            this.cdr.markForCheck();
-        }
-    }
-
-    stopSttSession(): void {
-        this.sttOperationId++;
-        const currentState = this.sttSessionService.snapshot.state;
-
-        if (this.activeSttSessionId) {
-            const closingSessionId = this.activeSttSessionId;
-            this.activeSttSessionId = null;
-            this.chatService.stopSttBackendSession(closingSessionId).subscribe({ error: () => { } });
-        }
-
-        if (currentState === 'idle') {
-            return;
-        }
-
-        if (currentState !== 'error') {
-            this.sttSessionService.markStopping();
-        }
-
-        this.cleanupSttAudio();
-
-        if (currentState !== 'error') {
-            this.sttSessionService.reset();
-        }
-
-        this.cdr.markForCheck();
-    }
-
-    cancelSttSession(): void {
-        this.stopSttSession();
-        this.resetSttTranscript();
-        this.closeVoiceModal();
-    }
-
-    private subscribeToSttConnection(): void {
-        this.sttWebRtcService.connectionState$
-            .pipe(takeUntil(this.destroy$))
-            .subscribe(connectionState => {
-                this.sttConnectionState = connectionState;
-
-                this.handleSttConnectionState(connectionState);
-
-                this.cdr.markForCheck();
-            });
-    }
-
-    private handleSttConnectionState(connectionState: RTCPeerConnectionState): void {
-        const currentState = this.sttSessionService.snapshot.state;
-        switch (connectionState) {
-            case 'connected':
-                if (currentState === 'connecting' || currentState === 'reconnecting') {
-                    this.sttSessionService.markListening();
-                }
-                break;
-
-            case 'disconnected':
-                if (currentState === 'connecting' || currentState === 'listening') {
-                    this.sttSessionService.markReconnecting();
-                }
-                break;
-
-            case 'failed':
-                if (currentState !== 'idle' && currentState !== 'stopping' && currentState !== 'error') {
-                    this.sttSessionService.fail({
-                        code: 'WEBRTC_CONNECTION_FAILED',
-                        message: 'The audio connection could not be established. Please try again.',
-                        recoverable: true
-                    });
-
-                    this.sttWebRtcService.close();
-                    this.sttMicrophoneService.release();
-                }
-                break;
-
-            case 'new':
-            case 'connecting':
-            case 'closed':
-                // No state transition is required here.
-                break;
-        }
-    }
-
-    private handleSttTranscriptEvent(event: any): void {
-        if (!event) {
-            return;
-        }
-        const accepted = this.sttTranscriptStore.applyTranscript(event);
-        if (!accepted) {
-            return;
-        }
-
-        this.cdr.markForCheck();
-    }
-
-    private subscribeToSignalRTranscript(): void {
-        this.signalr.subscribeHub<SttTranscriptEvent>(HubEndpoints.NotificationHub, EngineConstants.TranscriptReceived)
-            .pipe(takeUntil(this.destroy$))
-            .subscribe(event => {
-                if (event) {
-                    this.handleSttTranscriptEvent(event);
-                }
-            });
-    }
-
-    get sttStatusLabel(): string {
-        switch (this.sttState) {
-            case 'requesting-permission':
-                return 'Requesting microphone access…';
-            case 'connecting':
-                return 'Connecting live audio stream…';
-            case 'listening':
-                return 'Listening… speak naturally';
-            case 'reconnecting':
-                return 'Reconnecting audio stream…';
-            case 'stopping':
-                return 'Finalizing transcription…';
-            case 'error':
-                return this.sttError?.message || 'Speech recognition encountered an error';
-            case 'idle':
-            default:
-                return this.hasSttTranscript ? 'Transcription ready' : 'Tap the microphone to speak';
-        }
-    }
-
     onVoiceInput(): void {
-        this.openVoiceModal();
+        this.openVoiceMode();
     }
 
     async copyMessage(msg: ChatMessage, event: MouseEvent): Promise<void> {

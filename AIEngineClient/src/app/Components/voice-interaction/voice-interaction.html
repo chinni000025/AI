@@ -1,0 +1,672 @@
+<div class="vh-root"
+    [class.dark]="themeService.isDarkMode()"
+    [class.light]="!themeService.isDarkMode()"
+    [class.vh-state--initializing]="interactionPhase === 'initializing'"
+    [class.vh-state--listening]="interactionPhase === 'listening'"
+    [class.vh-state--user-speaking]="isUserSpeaking && !isMuted"
+    [class.vh-state--processing]="interactionPhase === 'processing'"
+    [class.vh-state--tts-speaking]="interactionPhase === 'speaking' || isAiSpeaking"
+    [class.vh-state--error]="interactionPhase === 'error'"
+    [class.vh-state--muted]="isMuted">
+
+    <!-- Background Holographic Grid, Circuit Bus & Scan Beam -->
+    <div class="vh-bg-layer" aria-hidden="true">
+        <div class="vh-grid-bg"></div>
+        <div class="vh-radial-glow vh-radial-glow--center"></div>
+        <div class="vh-radial-glow vh-radial-glow--left"></div>
+        <div class="vh-radial-glow vh-radial-glow--right"></div>
+        <div class="vh-scan-beam"></div>
+
+        <!-- Animated PCB Circuit Bus Connecting Telemetry Wings to Arc Core -->
+        <svg class="vh-circuit-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+            <defs>
+                <filter id="vhNeonGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="2.5" result="blur" />
+                    <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                </filter>
+            </defs>
+
+            <!-- Static Structural Bus Traces -->
+            <g class="vh-circuit-traces">
+                <!-- Left Top -> Center Core -->
+                <polyline points="40,145 255,145 335,225 565,225 655,315" />
+                <polyline points="75,305 290,305 380,385 570,385" />
+                <!-- Left Bottom -> Center Core -->
+                <polyline points="45,735 280,735 375,620 555,620 645,530" />
+                <polyline points="175,830 405,830 495,725 630,725" />
+                <!-- Right Top -> Center Core -->
+                <polyline points="1560,145 1345,145 1265,225 1035,225 945,315" />
+                <polyline points="1525,310 1310,310 1220,385 1030,385" />
+                <!-- Right Bottom -> Center Core -->
+                <polyline points="1555,735 1320,735 1225,620 1045,620 955,530" />
+                <polyline points="1425,830 1195,830 1105,725 970,725" />
+                <!-- Top Spine & Bottom Chassis Bus -->
+                <polyline points="410,58 510,58 555,96 1045,96 1090,58 1190,58" />
+                <polyline points="520,842 635,842 675,805 925,805 965,842 1080,842" />
+            </g>
+
+            <!-- Traveling Energy Pulses Along Traces -->
+            <g class="vh-circuit-pulses" filter="url(#vhNeonGlow)">
+                <polyline class="vh-pulse-line vh-pulse-line--1" points="40,145 255,145 335,225 565,225 655,315" />
+                <polyline class="vh-pulse-line vh-pulse-line--2" points="1560,145 1345,145 1265,225 1035,225 945,315" />
+                <polyline class="vh-pulse-line vh-pulse-line--3" points="45,735 280,735 375,620 555,620 645,530" />
+                <polyline class="vh-pulse-line vh-pulse-line--4" points="1555,735 1320,735 1225,620 1045,620 955,530" />
+                <polyline class="vh-pulse-line vh-pulse-line--5" points="75,305 290,305 380,385 570,385" />
+                <polyline class="vh-pulse-line vh-pulse-line--6" points="1525,310 1310,310 1220,385 1030,385" />
+            </g>
+
+            <!-- Hardware Junction Nodes -->
+            <g class="vh-circuit-nodes">
+                <circle cx="255" cy="145" r="3.5" />
+                <circle cx="335" cy="225" r="4.5" />
+                <circle cx="565" cy="225" r="3.5" />
+                <circle cx="290" cy="305" r="3.5" />
+                <circle cx="375" cy="620" r="4.5" />
+                <circle cx="1345" cy="145" r="3.5" />
+                <circle cx="1265" cy="225" r="4.5" />
+                <circle cx="1035" cy="225" r="3.5" />
+                <circle cx="1310" cy="310" r="3.5" />
+                <circle cx="1225" cy="620" r="4.5" />
+            </g>
+        </svg>
+
+        <!-- Corner Hardware Framing Brackets -->
+        <span class="vh-bracket vh-bracket--tl"></span>
+        <span class="vh-bracket vh-bracket--tr"></span>
+        <span class="vh-bracket vh-bracket--bl"></span>
+        <span class="vh-bracket vh-bracket--br"></span>
+    </div>
+
+    <!-- Top Calibration Ruler & Cockpit Utility Bar -->
+    <header class="vh-topbar">
+        <div class="vh-topbar__left">
+            <button type="button" class="vh-icon-chip vh-icon-chip--back" (click)="exitVoiceMode()"
+                title="Return to Prompt Space">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <polyline points="15 18 9 12 15 6" />
+                </svg>
+                <span>EXIT LINK</span>
+            </button>
+
+            <div class="vh-sys-tag">
+                <span class="vh-sys-tag__led"></span>
+                <span class="vh-sys-tag__label">VOICE CORE</span>
+                <span class="vh-sys-tag__code">{{ shortSessionCode }}</span>
+            </div>
+        </div>
+
+        <!-- Stark Top Numbered Ruler Strip (01..30) -->
+        <div class="vh-ruler" aria-hidden="true">
+            @for (tick of rulerTicks; track tick) {
+            <div class="vh-ruler__tick" [class.vh-ruler__tick--active]="tick === activeTickNumber"
+                [class.vh-ruler__tick--major]="tick % 5 === 0">
+                <span class="vh-ruler__num">{{ tick > 9 ? tick : '0' + tick }}</span>
+                <span class="vh-ruler__mark"></span>
+            </div>
+            }
+        </div>
+
+        <div class="vh-topbar__right">
+            <div class="vh-duplex-pill" [class.vh-duplex-pill--live]="interactionPhase === 'listening' || isAiSpeaking">
+                <span class="vh-duplex-pill__item">
+                    STT: <strong>{{ sttState === 'listening' ? 'ACTIVE' : (sttState === 'connecting' ? 'SYNC' : sttState.toUpperCase()) }}</strong>
+                </span>
+                <span class="vh-duplex-pill__sep">//</span>
+                <span class="vh-duplex-pill__item">
+                    TTS: <strong>{{ isAiSpeaking ? 'SPEAKING' : (isTtsEnabled ? 'ARMED' : 'STANDBY') }}</strong>
+                </span>
+            </div>
+
+            <div class="vh-clock-readout">
+                <span class="vh-clock-readout__label">SYS</span>
+                <span class="vh-clock-readout__val">{{ currentTimeFormatted }}</span>
+            </div>
+
+            <button type="button" class="vh-icon-chip vh-icon-chip--theme" (click)="themeService.toggleTheme()"
+                [title]="themeService.isDarkMode() ? 'Switch to Light HUD' : 'Switch to Dark HUD'">
+                @if (themeService.isDarkMode()) {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+                } @else {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+                }
+            </button>
+        </div>
+    </header>
+
+    <!-- Main 3-Column Robotic Cockpit Stage -->
+    <main class="vh-stage">
+
+        <!-- LEFT TELEMETRY WING -->
+        <aside class="vh-wing vh-wing--left">
+
+            <!-- L1: Large Mode & Session Identity Dial -->
+            <section class="vh-module vh-module--dial-hero">
+                <div class="vh-dial vh-dial--xl">
+                    <svg class="vh-dial__svg vh-spin-cw-slow" viewBox="0 0 120 120">
+                        <circle class="vh-dial__track" cx="60" cy="60" r="52" />
+                        <circle class="vh-dial__seg vh-dial__seg--outer" cx="60" cy="60" r="52" />
+                    </svg>
+                    <svg class="vh-dial__svg vh-spin-ccw-med" viewBox="0 0 120 120">
+                        <circle class="vh-dial__seg vh-dial__seg--inner" cx="60" cy="60" r="41" />
+                    </svg>
+                    <div class="vh-dial__core">
+                        <span class="vh-dial__sub">{{ currentMonthLabel }} // {{ currentDateDay }}</span>
+                        <span class="vh-dial__big">{{ activeModeShort }}</span>
+                        <span class="vh-dial__micro">{{ interactionPhase === 'listening' ? 'DUPLEX RX' : 'LINK CORE' }}</span>
+                    </div>
+                </div>
+
+                <div class="vh-meta-stack">
+                    <div class="vh-meta-line">
+                        <span class="vh-meta-line__k">LATENCY</span>
+                        <span class="vh-meta-line__v">{{ sttConnectionState === 'connected' ? 'LOW // RTC' : 'NEGOTIATING' }}</span>
+                    </div>
+                    <div class="vh-meta-line">
+                        <span class="vh-meta-line__k">CODEC</span>
+                        <span class="vh-meta-line__v">OPUS 48k / 16k</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- L2: Live Mic Array Gain & Energy Circular Gauge -->
+            <section class="vh-module vh-module--duo-gauges">
+                <div class="vh-dial vh-dial--md">
+                    <svg class="vh-dial__svg" viewBox="0 0 100 100">
+                        <circle class="vh-dial__track" cx="50" cy="50" r="42" />
+                        <circle class="vh-dial__arc-live" cx="50" cy="50" r="42"
+                            stroke-dasharray="264"
+                            [attr.stroke-dashoffset]="audioGaugeOffset" />
+                    </svg>
+                    <div class="vh-dial__core">
+                        <span class="vh-dial__micro">INPUT RX</span>
+                        <span class="vh-dial__val">{{ isMuted ? 'MUTE' : audioLevelPercent + '%' }}</span>
+                        <span class="vh-dial__micro">SENS {{ isUserSpeaking ? 'PEAK' : 'NORM' }}</span>
+                    </div>
+                </div>
+
+                <div class="vh-dial vh-dial--sm">
+                    <svg class="vh-dial__svg vh-spin-cw-med" viewBox="0 0 100 100">
+                        <circle class="vh-dial__track" cx="50" cy="50" r="40" />
+                        <circle class="vh-dial__seg vh-dial__seg--ticks" cx="50" cy="50" r="40" />
+                    </svg>
+                    <div class="vh-dial__core">
+                        <span class="vh-dial__micro">LINK</span>
+                        <span class="vh-dial__val vh-dial__val--sm">{{ signalStrengthPercent }}%</span>
+                        <span class="vh-dial__micro">QUALITY</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- L3: Subsystem Hardware Matrix -->
+            <section class="vh-panel vh-panel--telemetry">
+                <div class="vh-panel__head">
+                    <span class="vh-panel__dot"></span>
+                    <span>SUBSYSTEM DIAGNOSTICS</span>
+                </div>
+
+                <ul class="vh-status-list">
+                    <li class="vh-status-row" [class.vh-status-row--ok]="micPermissionStatus === 'granted'"
+                        [class.vh-status-row--warn]="micPermissionStatus === 'checking'"
+                        [class.vh-status-row--err]="micPermissionStatus === 'denied'">
+                        <span class="vh-status-row__pip"></span>
+                        <span class="vh-status-row__name">MIC ARRAY</span>
+                        <span class="vh-status-row__val">{{ micPermissionStatus === 'granted' ? (isMuted ? 'MUTED' : 'ARMED') : micPermissionStatus.toUpperCase() }}</span>
+                    </li>
+                    <li class="vh-status-row" [class.vh-status-row--ok]="sttConnectionState === 'connected'"
+                        [class.vh-status-row--warn]="sttConnectionState === 'connecting' || sttConnectionState === 'new'"
+                        [class.vh-status-row--err]="sttConnectionState === 'failed' || sttConnectionState === 'disconnected'">
+                        <span class="vh-status-row__pip"></span>
+                        <span class="vh-status-row__name">RTC PEER</span>
+                        <span class="vh-status-row__val">{{ sttConnectionState.toUpperCase() }}</span>
+                    </li>
+                    <li class="vh-status-row" [class.vh-status-row--ok]="signalRConnected"
+                        [class.vh-status-row--warn]="!signalRConnected">
+                        <span class="vh-status-row__pip"></span>
+                        <span class="vh-status-row__name">SIGNALR HUB</span>
+                        <span class="vh-status-row__val">{{ signalRConnected ? 'SYNCED' : 'HANDSHAKE' }}</span>
+                    </li>
+                    <li class="vh-status-row" [class.vh-status-row--ok]="sttState === 'listening'"
+                        [class.vh-status-row--warn]="isBusyInitializing">
+                        <span class="vh-status-row__pip"></span>
+                        <span class="vh-status-row__name">STT STREAM</span>
+                        <span class="vh-status-row__val">SHERPA ONNX</span>
+                    </li>
+                    <li class="vh-status-row" [class.vh-status-row--ok]="isTtsEnabled">
+                        <span class="vh-status-row__pip"></span>
+                        <span class="vh-status-row__name">TTS OUTPUT</span>
+                        <span class="vh-status-row__val">{{ isAiSpeaking ? 'TX ACTIVE' : (isTtsEnabled ? 'READY' : 'OFF') }}</span>
+                    </li>
+                </ul>
+            </section>
+
+            <!-- L4: Utterance & Token Counter Gauge -->
+            <section class="vh-module vh-module--counters">
+                <div class="vh-dial vh-dial--md vh-dial--split">
+                    <svg class="vh-dial__svg vh-spin-ccw-slow" viewBox="0 0 100 100">
+                        <circle class="vh-dial__track" cx="50" cy="50" r="42" />
+                        <circle class="vh-dial__seg vh-dial__seg--outer" cx="50" cy="50" r="42" />
+                    </svg>
+                    <div class="vh-dial__core">
+                        <span class="vh-dial__micro">TURNS // WORDS</span>
+                        <span class="vh-dial__val vh-dial__val--sm">{{ utteranceCount }} / {{ wordCount }}</span>
+                    </div>
+                </div>
+
+                <div class="vh-net-callout">
+                    <span class="vh-net-callout__label">ACTIVE PIPELINE</span>
+                    <span class="vh-net-callout__val">{{ isBusyInitializing ? 'PREFETCHING...' : (interactionPhase === 'listening' ? 'FULL DUPLEX STANDBY' : interactionPhase.toUpperCase()) }}</span>
+                    <label class="vh-auto-toggle" (click)="toggleAutoContinue()">
+                        <span class="vh-auto-toggle__box" [class.vh-auto-toggle__box--on]="isAutoContinue"></span>
+                        <span>AUTO PREFETCH LINK</span>
+                    </label>
+                </div>
+            </section>
+
+        </aside>
+
+        <!-- CENTER STAGE: ARC REACTOR CORE + CALLOUT PINS + LIVE TRANSCRIPT -->
+        <section class="vh-center-stage">
+
+            <!-- Mode Status Headline -->
+            <div class="vh-status-banner">
+                <div class="vh-status-banner__pill">
+                    <span class="vh-status-banner__pulse"></span>
+                    <span>{{ statusHeadline }}</span>
+                </div>
+                <p class="vh-status-banner__sub">{{ statusSubline }}</p>
+            </div>
+
+            <!-- Interactive Stark Arc Reactor Hub -->
+            <div class="vh-reactor-arena">
+
+                <!-- Left Hardware Stage Callout Pins (Mirrors reference HUD pins) -->
+                <div class="vh-pins vh-pins--left" aria-hidden="true">
+                    <div class="vh-pin vh-pin--1" [class.vh-pin--lit]="micPermissionStatus === 'granted'">
+                        <span class="vh-pin__label">MIC PREFETCH</span>
+                        <span class="vh-pin__stem"></span>
+                    </div>
+                    <div class="vh-pin vh-pin--2" [class.vh-pin--lit]="sttConnectionState === 'connected'">
+                        <span class="vh-pin__label">WEBRTC ICE</span>
+                        <span class="vh-pin__stem"></span>
+                    </div>
+                    <div class="vh-pin vh-pin--3" [class.vh-pin--lit]="isUserSpeaking && !isMuted">
+                        <span class="vh-pin__label">VOICE VAD</span>
+                        <span class="vh-pin__stem"></span>
+                    </div>
+                </div>
+
+                <!-- Concentric Animated Robotic Core -->
+                <div class="vh-reactor-shell">
+                    <!-- Expanding Acoustic Shockwave Ripples -->
+                    <span class="vh-ripple vh-ripple--1"></span>
+                    <span class="vh-ripple vh-ripple--2"></span>
+                    <span class="vh-ripple vh-ripple--3"></span>
+
+                    <!-- Layer 1: Outer Perimeter Caliper Ring -->
+                    <svg class="vh-ring vh-ring--radar" viewBox="0 0 400 400" aria-hidden="true">
+                        <circle class="vh-svg-perimeter" cx="200" cy="200" r="192" />
+                        <circle class="vh-svg-ticks" cx="200" cy="200" r="182" />
+                        <!-- Corner Lugs -->
+                        <path class="vh-svg-lug" d="M 200 4 L 200 18 M 200 382 L 200 396 M 4 200 L 18 200 M 382 200 L 396 200" />
+                    </svg>
+
+                    <!-- Layer 2: Segmented Armor Shroud + Crimson Highlight Arc (Direct Stark Visual) -->
+                    <svg class="vh-ring vh-ring--armor" viewBox="0 0 400 400" aria-hidden="true">
+                        <circle class="vh-svg-armor-base" cx="200" cy="200" r="164" />
+                        <circle class="vh-svg-armor-crimson" cx="200" cy="200" r="164" />
+                        <circle class="vh-svg-armor-inner" cx="200" cy="200" r="149" />
+                    </svg>
+
+                    <!-- Layer 3: Precision Bladed Turbine / Fin Ring -->
+                    <svg class="vh-ring vh-ring--turbine" viewBox="0 0 400 400" aria-hidden="true">
+                        <circle class="vh-svg-turbine-teeth" cx="200" cy="200" r="134" />
+                        <circle class="vh-svg-turbine-guide" cx="200" cy="200" r="122" />
+                    </svg>
+
+                    <!-- Layer 4: Fast Counter-Rotating Plasma Scan Arcs -->
+                    <svg class="vh-ring vh-ring--orbit" viewBox="0 0 400 400" aria-hidden="true">
+                        <circle class="vh-svg-orbit-a" cx="200" cy="200" r="110" />
+                        <circle class="vh-svg-orbit-b" cx="200" cy="200" r="98" />
+                    </svg>
+
+                    <!-- Layer 5: 360-Degree Live Radial Audio Visualizer Crown -->
+                    <div class="vh-radial-eq" aria-hidden="true">
+                        @for (bar of waveformBars; track $index) {
+                        <span class="vh-radial-eq__bar"
+                            [style.--bar-idx]="$index"
+                            [style.--bar-count]="waveformBars.length"
+                            [style.--bar-lvl]="bar">
+                        </span>
+                        }
+                    </div>
+
+                    <!-- Layer 6: Clickable Central Titanium/Energy Orb -->
+                    <button type="button" class="vh-core-btn"
+                        (click)="toggleCoreInteraction()"
+                        [disabled]="sttState === 'stopping'"
+                        [title]="interactionPhase === 'listening' ? 'Pause / Stop listening' : (isAiSpeaking ? 'Interrupt AI voice' : 'Activate voice link')">
+
+                        <span class="vh-core-btn__lens"></span>
+                        <span class="vh-core-btn__inner-ring"></span>
+
+                        @if (isBusyInitializing) {
+                        <span class="vh-core-spinner"></span>
+                        <span class="vh-core-btn__caption">SYNC</span>
+                        } @else if (isAiSpeaking || interactionPhase === 'speaking') {
+                        <!-- AI TTS Harmonic Voice Emblem -->
+                        <svg class="vh-core-icon vh-core-icon--tts" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 3v18M8 7v10M4 10v4M16 7v10M20 10v4" stroke-linecap="round" />
+                        </svg>
+                        <span class="vh-core-btn__caption">AI TX</span>
+                        } @else if (interactionPhase === 'processing') {
+                        <!-- Neural Processing Core -->
+                        <svg class="vh-core-icon vh-core-icon--think" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
+                            <circle cx="12" cy="12" r="3" />
+                        </svg>
+                        <span class="vh-core-btn__caption">CORE</span>
+                        } @else if (isMuted) {
+                        <!-- Muted Mic Core -->
+                        <svg class="vh-core-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="1" y1="1" x2="23" y2="23" />
+                            <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
+                            <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+                            <line x1="12" y1="19" x2="12" y2="23" />
+                            <line x1="8" y1="23" x2="16" y2="23" />
+                        </svg>
+                        <span class="vh-core-btn__caption">MUTED</span>
+                        } @else {
+                        <!-- Active Robotic Microphone Core -->
+                        <svg class="vh-core-icon" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm0 2a2 2 0 0 0-2 2v6a2 2 0 1 0 4 0V5a2 2 0 0 0-2-2zm-7 9h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V21h3v2H8v-2h3v-2.08A7 7 0 0 1 5 12z" />
+                        </svg>
+                        <span class="vh-core-btn__caption">{{ interactionPhase === 'listening' ? 'LIVE' : 'ENGAGE' }}</span>
+                        }
+                    </button>
+                </div>
+
+                <!-- Right Hardware Stage Callout Pins -->
+                <div class="vh-pins vh-pins--right" aria-hidden="true">
+                    <div class="vh-pin vh-pin--4" [class.vh-pin--lit]="sttState === 'listening'">
+                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__label">SHERPA STT</span>
+                    </div>
+                    <div class="vh-pin vh-pin--5" [class.vh-pin--lit]="interactionPhase === 'processing'">
+                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__label">INTENT AI</span>
+                    </div>
+                    <div class="vh-pin vh-pin--6" [class.vh-pin--lit]="isAiSpeaking || isTtsEnabled">
+                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__label">NEURAL TTS</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Transcript & AI Response Console -->
+            <div class="vh-transcript-deck" [class.vh-transcript-deck--active]="hasTranscript || !!aiResponseText">
+                <div class="vh-transcript-deck__header">
+                    <div class="vh-transcript-deck__tabs">
+                        <span class="vh-deck-badge vh-deck-badge--stt">
+                            <span class="vh-deck-badge__dot"></span>
+                            LIVE TRANSCRIPT // USER
+                        </span>
+                        @if (isTtsEnabled) {
+                        <span class="vh-deck-badge vh-deck-badge--tts" [class.vh-deck-badge--active]="isAiSpeaking || !!aiResponseText">
+                            VOICE OUTPUT // {{ isAiSpeaking ? 'SPEAKING' : 'STANDBY' }}
+                        </span>
+                        }
+                    </div>
+
+                    @if (hasTranscript) {
+                    <button type="button" class="vh-clear-btn" (click)="clearTranscript()" title="Clear captured text">
+                        CLEAR
+                    </button>
+                    }
+                </div>
+
+                <div class="vh-transcript-deck__body">
+                    @if (hasTranscript) {
+                    <p class="vh-transcript-text">
+                        <span class="vh-transcript-text__final">{{ sttFinalText }}</span>
+                        @if (sttInterimText) {
+                        <span class="vh-transcript-text__interim">
+                            {{ sttFinalText ? ' ' + sttInterimText : sttInterimText }}
+                            <span class="vh-plasma-cursor" aria-hidden="true"></span>
+                        </span>
+                        }
+                    </p>
+                    } @else {
+                    <p class="vh-transcript-placeholder">
+                        @if (isBusyInitializing) {
+                        Prefetching microphone array and negotiating WebRTC stream…
+                        } @else if (sttState === 'listening') {
+                        Channel open. Speak naturally — real-time neural transcription active…
+                        } @else if (sttState === 'error') {
+                        {{ sttError?.message || 'Audio link interrupted. Re-engage core to retry.' }}
+                        } @else {
+                        Voice Core armed. Tap the central arc reactor to begin speaking.
+                        }
+                    </p>
+                    }
+
+                    <!-- Future TTS / AI Spoken Reply Slot -->
+                    @if (aiResponseText || isAiSpeaking) {
+                    <div class="vh-ai-reply">
+                        <span class="vh-ai-reply__tag">AI CORE TX</span>
+                        <p class="vh-ai-reply__text">{{ aiResponseText || 'Synthesizing neural audio response…' }}</p>
+                    </div>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT TELEMETRY WING -->
+        <aside class="vh-wing vh-wing--right">
+
+            <!-- R1: Master Interaction Duration Timer Ring (Mirrors top-right 2:40 timer in photo) -->
+            <section class="vh-module vh-module--timer-hero">
+                <div class="vh-dial vh-dial--xl vh-dial--timer">
+                    <svg class="vh-dial__svg" viewBox="0 0 120 120">
+                        <circle class="vh-dial__track" cx="60" cy="60" r="52" />
+                        <circle class="vh-dial__arc-timer" cx="60" cy="60" r="52"
+                            stroke-dasharray="327"
+                            [attr.stroke-dashoffset]="durationArcOffset" />
+                    </svg>
+                    <svg class="vh-dial__svg vh-spin-ccw-slow" viewBox="0 0 120 120">
+                        <circle class="vh-dial__seg vh-dial__seg--ticks" cx="60" cy="60" r="41" />
+                    </svg>
+                    <div class="vh-dial__core">
+                        <span class="vh-dial__sub">DURATION</span>
+                        <span class="vh-dial__timer">{{ formattedDuration }}</span>
+                        <span class="vh-dial__micro">{{ interactionPhase === 'listening' ? 'REC ACTIVE' : 'SESSION TIME' }}</span>
+                    </div>
+                </div>
+
+                <!-- Acoustic Speaker Emblem Beside Timer -->
+                <div class="vh-speaker-card" [class.vh-speaker-card--active]="isAiSpeaking">
+                    <svg class="vh-speaker-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                    </svg>
+                    <div class="vh-speaker-card__meta">
+                        <span class="vh-speaker-card__title">ACOUSTIC TX</span>
+                        <span class="vh-speaker-card__state">{{ isAiSpeaking ? 'TTS LIVE' : (isTtsEnabled ? 'TTS ARMED' : 'MUTED') }}</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- R2: Live Interaction Telemetry Lines (Mirrors right-hand stacked lines in photo) -->
+            <section class="vh-panel vh-panel--feed">
+                <div class="vh-panel__head">
+                    <span class="vh-panel__dot"></span>
+                    <span>INTERACTION TELEMETRY</span>
+                </div>
+
+                <div class="vh-feed-lines">
+                    <div class="vh-feed-line">
+                        <span class="vh-feed-line__tag">VAD STATE</span>
+                        <span class="vh-feed-line__bar"></span>
+                        <span class="vh-feed-line__val">{{ isUserSpeaking && !isMuted ? 'SPEECH ACTIVE' : 'NOISE FLOOR' }}</span>
+                    </div>
+                    <div class="vh-feed-line">
+                        <span class="vh-feed-line__tag">TRANSPORT</span>
+                        <span class="vh-feed-line__bar"></span>
+                        <span class="vh-feed-line__val">WEBRTC + SIGNALR</span>
+                    </div>
+                    <div class="vh-feed-line">
+                        <span class="vh-feed-line__tag">BUFFER MODE</span>
+                        <span class="vh-feed-line__bar"></span>
+                        <span class="vh-feed-line__val">{{ sttInterimText ? 'STREAMING TOKEN' : 'READY' }}</span>
+                    </div>
+                    <div class="vh-feed-line">
+                        <span class="vh-feed-line__tag">VOICE DUPLEX</span>
+                        <span class="vh-feed-line__bar"></span>
+                        <span class="vh-feed-line__val">{{ isTtsEnabled ? 'STT + TTS' : 'STT ONLY' }}</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- R3: Dual Circular Hardware Nodes (STT Input & TTS Output) -->
+            <section class="vh-channel-nodes">
+                <button type="button" class="vh-node-disc" [class.vh-node-disc--active]="!isMuted && sttState === 'listening'"
+                    [class.vh-node-disc--muted]="isMuted"
+                    (click)="toggleMute()"
+                    [title]="isMuted ? 'Unmute microphone' : 'Mute microphone'">
+                    <span class="vh-node-disc__ring"></span>
+                    <span class="vh-node-disc__inner">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm-7 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V21h3v2H8v-2h3v-2.08A7 7 0 0 1 5 12z" />
+                        </svg>
+                    </span>
+                    <span class="vh-node-disc__label">STT RX // {{ isMuted ? 'OFF' : 'ON' }}</span>
+                </button>
+
+                <button type="button" class="vh-node-disc" [class.vh-node-disc--active]="isTtsEnabled"
+                    (click)="toggleTtsOutput()"
+                    [title]="isTtsEnabled ? 'Disable TTS Voice Reply' : 'Arm TTS Voice Reply'">
+                    <span class="vh-node-disc__ring"></span>
+                    <span class="vh-node-disc__inner">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        </svg>
+                    </span>
+                    <span class="vh-node-disc__label">TTS TX // {{ isTtsEnabled ? 'ARM' : 'OFF' }}</span>
+                </button>
+            </section>
+
+            <!-- R4: Dual-Trace Live Oscilloscope Graph (Mirrors bottom-right waveform plot in photo) -->
+            <section class="vh-panel vh-panel--oscilloscope">
+                <div class="vh-scope-header">
+                    <span>SPECTRUM RX / TX</span>
+                    <span class="vh-scope-header__metrics">{{ audioLevelPercent }}% // {{ formattedDuration }}</span>
+                </div>
+                <svg class="vh-scope-svg" viewBox="0 0 280 64" preserveAspectRatio="none" aria-hidden="true">
+                    <line class="vh-scope-axis" x1="0" y1="32" x2="280" y2="32" />
+                    <path class="vh-scope-trace vh-scope-trace--rx" [attr.d]="oscilloscopePath" />
+                    <path class="vh-scope-trace vh-scope-trace--tx" [attr.d]="ttsWavePath" />
+                </svg>
+            </section>
+
+        </aside>
+
+    </main>
+
+    <!-- Bottom Hardware Command Console & Wordmark -->
+    <footer class="vh-dock">
+        <div class="vh-brand-lockup" aria-hidden="true">
+            <span class="vh-brand-lockup__rule"></span>
+            <span class="vh-brand-lockup__name">AI ENGINE <em>COGNITIVE</em> CORE</span>
+            <span class="vh-brand-lockup__rule"></span>
+        </div>
+
+        <div class="vh-console">
+            <!-- Mute / Unmute -->
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--mute" [class.vh-cmd-btn--alert]="isMuted"
+                (click)="toggleMute()" [disabled]="micPermissionStatus !== 'granted'">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    @if (isMuted) {
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                    <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
+                    } @else {
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    }
+                </svg>
+                <span>{{ isMuted ? 'UNMUTE MIC' : 'MUTE MIC' }}</span>
+            </button>
+
+            <!-- Engage / Pause Core -->
+            @if (interactionPhase === 'listening') {
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--stop" (click)="stopVoiceListening()">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="5" y="5" width="14" height="14" rx="2" />
+                </svg>
+                <span>STOP CAPTURE</span>
+            </button>
+            } @else if (isAiSpeaking) {
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--stop" (click)="interruptTtsSpeech()">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="5" y="5" width="14" height="14" rx="2" />
+                </svg>
+                <span>INTERRUPT AI</span>
+            </button>
+            } @else {
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--primary" (click)="startVoiceSession()"
+                [disabled]="isBusyInitializing">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm-7 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V21h3v2H8v-2h3v-2.08A7 7 0 0 1 5 12z" />
+                </svg>
+                <span>{{ hasTranscript ? 'SPEAK MORE' : 'ENGAGE VOICE' }}</span>
+            </button>
+            }
+
+            <!-- Send Captured Text to Prompt Space -->
+            @if (hasTranscript) {
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--insert" (click)="sendTranscriptToPrompt(false)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 10 4 15 9 20" />
+                    <path d="M20 4v7a4 4 0 0 1-4 4H4" />
+                </svg>
+                <span>USE IN PROMPT</span>
+            </button>
+
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--send" (click)="sendTranscriptToPrompt(true)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+                <span>TRANSMIT TO AI</span>
+            </button>
+            }
+
+            <!-- Re-Prefetch / Restart Link -->
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--ghost" (click)="restartVoiceSession()"
+                [disabled]="isBusyInitializing" title="Reset transcript and re-establish WebRTC link">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </svg>
+                <span>RE-SYNC</span>
+            </button>
+
+            <!-- Compact Console Duration Pill -->
+            <div class="vh-console-timer">
+                <span class="vh-console-timer__dot"></span>
+                <span>{{ formattedDuration }}</span>
+            </div>
+        </div>
+    </footer>
+</div>

@@ -38,7 +38,7 @@ namespace AIEngineGateway.EngineInfrastructure
             try
             {
                 await _startUpMigrations.ApplyMigrations();
-                using var scope = _serviceProvider.CreateAsyncScope();
+                using var scope = _serviceProvider.CreateAsyncScope();  
                 var engineSpeechRecognizationService = scope.ServiceProvider.GetRequiredService<ISpeechModelProvisioner>();
                 await engineSpeechRecognizationService.InitializeAsync();
                 _engineState.IsEngineReady = true;
