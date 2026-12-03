@@ -1,10 +1,11 @@
 ﻿using AIEngineConnectivity.DTOs;
-using AIEngineConnectivity.Models;
+using System.Runtime.CompilerServices;
 
 namespace AIEngineConnectivity.Services
 {
     public interface IAIProvider
     {
-        public Task<AIResponse?> GenerateAsync(AIRequest request);
+        public IAsyncEnumerable<string> GenerateStreamAsync(AIRequest request,
+            [EnumeratorCancellation] CancellationToken cancellation);
     }
 }

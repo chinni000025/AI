@@ -1,8 +1,8 @@
-﻿using System.Text.Json;
-using AIEngineConnectivity.Constants;
+﻿using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.Models;
 using Microsoft.Extensions.Options;
+using System.Runtime.CompilerServices;
 
 namespace AIEngineCore.Providers
 {
@@ -14,7 +14,7 @@ namespace AIEngineCore.Providers
             _openRouterAPiKeyConfiguration = options.Value;
         }
 
-        public override async Task<AIResponse?> GenerateAsync(AIRequest request)
+        public async Task<AIResponse?> GenerateAsync(AIRequest request)
         {
             try
             {
@@ -28,6 +28,12 @@ namespace AIEngineCore.Providers
             {
                 throw;
             }
+        }
+
+        public override IAsyncEnumerable<string> GenerateStreamAsync(AIRequest request,
+             [EnumeratorCancellation] CancellationToken cancellation)
+        {
+            throw new NotImplementedException();
         }
     }
 }

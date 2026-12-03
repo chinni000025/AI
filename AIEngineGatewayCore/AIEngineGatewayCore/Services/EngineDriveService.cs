@@ -199,7 +199,7 @@ namespace AIEngineGateway.Services
                     await _repositoryWrapper.ExecuteInTransactionAsync(async () =>
                     {
                         await _repositoryWrapper.EngineDriveRepository.DeleteEngineFileAsync(file, cancellation);
-                    });
+                    }, cancellation);
                 }
             }
             catch

@@ -1,17 +1,20 @@
 using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
-using AIEngineConnectivity.Entities;
 using AIEngineConnectivity.Models;
 using AIEngineConnectivity.Services;
-using Google.GenAI;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace AIEngineCore.ProviderBase
 {
     public abstract class ProviderBase : IAIProvider
     {
-        public abstract Task<AIResponse?> GenerateAsync(AIRequest request);
+
+
+        public abstract IAsyncEnumerable<string> GenerateStreamAsync(AIRequest request,
+            [EnumeratorCancellation] CancellationToken cancellation);
+
 
         public HttpClient CreateHttpClient(string baseAddress, string? bearerToken = null, int timeOut = 5)
         {

@@ -4,7 +4,7 @@ using AIEngineConnectivity.Models;
 using Google.GenAI;
 using Google.GenAI.Types;
 using Microsoft.Extensions.Options;
-using System;
+using System.Runtime.CompilerServices;
 
 namespace AIEngineCore.Providers
 {
@@ -20,7 +20,7 @@ namespace AIEngineCore.Providers
             _client = new Client(apiKey: _geminiAPiKeyConfiguration.ApiKey);
         }
 
-        public override async Task<AIResponse?> GenerateAsync(AIRequest request)
+        public async Task<AIResponse?> GenerateAsync(AIRequest request)
         {
             // for geminin provider we are not provide the message history due to the limitation of tokens.
             try
@@ -67,6 +67,11 @@ namespace AIEngineCore.Providers
             {
                 throw;
             }
+        }
+        public override IAsyncEnumerable<string> GenerateStreamAsync(AIRequest request,
+             [EnumeratorCancellation] CancellationToken cancellation)
+        {
+            throw new NotImplementedException();
         }
     }
 }

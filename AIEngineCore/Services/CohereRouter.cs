@@ -1,7 +1,6 @@
 ﻿using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.EngineCore;
-using AIEngineConnectivity.Models;
 using AIEngineConnectivity.Services;
 using AIEngineCore.Providers;
 
@@ -18,9 +17,9 @@ namespace AIEngineCore.Services
         }
         public string AIProviderType => EngineModelProviders.Cohere;
 
-        public async Task<AIResponse> GenerateAIResponse(AIRequest aIRequest)
+        public IAsyncEnumerable<string> GenerateAIResponseStreamAsync(AIRequest aIRequest, CancellationToken cancellation)
         {
-            return await _AIProvider.GenerateAsync(aIRequest);
+            return _AIProvider.GenerateStreamAsync(aIRequest, cancellation);
         }
     }
 }

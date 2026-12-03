@@ -2,9 +2,7 @@ using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.Models;
 using Microsoft.Extensions.Options;
-using System;
-using System.Net.Http.Headers;
-using System.Text.Json;
+using System.Runtime.CompilerServices;
 
 namespace AIEngineCore.Providers
 {
@@ -16,7 +14,7 @@ namespace AIEngineCore.Providers
             _huggingFaceApiKeyConfiguration = options.Value;
         }
 
-        public override async Task<AIResponse?> GenerateAsync(AIRequest request)
+        public async Task<AIResponse?> GenerateAsync(AIRequest request)
         {
             try
             {
@@ -30,6 +28,11 @@ namespace AIEngineCore.Providers
             {
                 throw;
             }
+        }
+        public override IAsyncEnumerable<string> GenerateStreamAsync(AIRequest request,
+             [EnumeratorCancellation] CancellationToken cancellation)
+        {
+            throw new NotImplementedException();
         }
     }
 }

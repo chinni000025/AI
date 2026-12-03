@@ -7,6 +7,8 @@ using AIEngineConnectivity.Repositories;
 using AIEngineConnectivity.Services;
 using Microsoft.AspNetCore.JsonPatch;
 using Microsoft.AspNetCore.Mvc;
+using System.Runtime.CompilerServices;
+using System.Text;
 using static AIEngineConnectivity.Models.EngineProjectDtos;
 
 namespace AIEngineGateway.Services
@@ -156,35 +158,48 @@ namespace AIEngineGateway.Services
 
             try
             {
-                var response = await _aIOrchestrator.ChatAsync(aiRequest);
-                var assistantMessage = new Message
-                {
-                    ConversationId = conversation.Id,
-                    RoleId = 2,
-                    Content = response.Output,
-                    MessageSentAt = DateTime.UtcNow
-                };
-
-                await _Repository.ExecuteInTransactionAsync(async () =>
-                {
-                    await _Repository.GetEngineRepo<Message>().AddAsync(assistantMessage, cancellationToken);
-                    conversation.UpdatedAt = DateTime.UtcNow;
-                    conversation.LastMessageAt = DateTime.UtcNow;
-                });
-                await _cacheService.RemoveAsync(CacheKeys.Conversation(conversation.ConversationId), cancellationToken);
-                await _cacheService.RemoveAsync(CacheKeys.UserConversations(currentUser.UserId), cancellationToken);
                 return new
                 {
                     conversationId = conversation.ConversationId,
                     title = conversation.Title,
                     isNewConversation = conversationId is null,
-                    output = response.Output
+                    output = StreamEngineResponseAsync(conversation, aiRequest, _UserService.GetCurrentUser.UserId, cancellationToken)
                 };
             }
             catch
             {
                 throw;
             }
+        }
+
+        private async IAsyncEnumerable<string> StreamEngineResponseAsync(Conversation conversation, AIRequest aIRequest,
+            string userId, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var responseBuilder = new StringBuilder();
+            await foreach (var chunk in _aIOrchestrator.ChatAsync(aIRequest, cancellationToken))
+            {
+                responseBuilder.Append(chunk);
+                yield return chunk;
+            }
+
+            var completeResponse = responseBuilder.ToString();
+            var assistantMessage = new Message
+            {
+                ConversationId = conversation.Id,
+                RoleId = 2,
+                Content = completeResponse,
+                MessageSentAt = DateTime.UtcNow
+            };
+
+            await _Repository.ExecuteInTransactionAsync(async () =>
+            {
+                await _Repository.GetEngineRepo<Message>().AddAsync(assistantMessage, cancellationToken);
+                conversation.UpdatedAt = DateTime.UtcNow;
+                conversation.LastMessageAt = DateTime.UtcNow;
+            }, cancellationToken);
+
+            await _cacheService.RemoveAsync(CacheKeys.Conversation(conversation.ConversationId), cancellationToken);
+            await _cacheService.RemoveAsync(CacheKeys.UserConversations(userId), cancellationToken);
         }
 
         public async Task<object> UpdateConversation(Guid conversationId, [FromBody] JsonPatchDocument<ConversationPathDTO> jsonPatchDocument, CancellationToken cancellation)

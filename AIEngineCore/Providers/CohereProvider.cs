@@ -1,8 +1,8 @@
 ﻿using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.Models;
-using Google.GenAI.Types;
 using Microsoft.Extensions.Options;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace AIEngineCore.Providers
@@ -14,7 +14,7 @@ namespace AIEngineCore.Providers
         {
             _cohereApiKeyConfiguration = options.Value;
         }
-        public async override Task<AIResponse?> GenerateAsync(AIRequest request)
+        public async Task<AIResponse?> GenerateAsync(AIRequest request)
         {
             try
             {
@@ -40,6 +40,12 @@ namespace AIEngineCore.Providers
             string? output = content?.TryGetProperty("text", out var text) == true ? text.GetString()
                                : content?.TryGetProperty("thinking", out var thinking) == true ? thinking.GetString() : null;
             return output;
+        }
+
+        public override IAsyncEnumerable<string> GenerateStreamAsync(AIRequest request,
+            [EnumeratorCancellation] CancellationToken cancellation)
+        {
+            throw new NotImplementedException();
         }
     }
 }

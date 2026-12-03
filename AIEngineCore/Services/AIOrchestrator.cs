@@ -18,20 +18,16 @@ namespace AIEngineCore.Services
             _Router = routers.ToDictionary(r => r.AIProviderType, StringComparer.OrdinalIgnoreCase);
         }
 
-        public async Task<AIResponse?> ChatAsync(AIRequest aiRequest)
+        public IAsyncEnumerable<string> ChatAsync(AIRequest aiRequest, CancellationToken cancellation)
         {
             try
             {
                 AIResponse response = null;
                 if (_Router.TryGetValue(aiRequest.Provider, out var provider))
                 {
-                    response = await provider.GenerateAIResponse(aiRequest);
+                    return provider.GenerateAIResponseStreamAsync(aiRequest, cancellation);
                 }
-                return new AIResponse
-                {
-                    Output = response?.Output,
-                    Success = response.Success
-                };
+                throw new NotSupportedException($"Provider '{aiRequest.Provider}' is not supported.");
 
             }
             catch (Exception ex)
