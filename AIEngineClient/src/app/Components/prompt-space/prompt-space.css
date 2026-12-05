@@ -1479,6 +1479,40 @@
 	color: #52566e;
 }
 
+.ps-msg__stream-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	color: var(--color-primary, #00b4d8);
+	background: color-mix(in srgb, var(--color-primary, #00b4d8) 12%, transparent);
+	border: 1px solid color-mix(in srgb, var(--color-primary, #00b4d8) 32%, transparent);
+}
+
+.ps-msg__stream-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--color-primary, #00b4d8);
+	box-shadow: 0 0 8px color-mix(in srgb, var(--color-primary, #00b4d8) 70%, transparent);
+	animation: ps-stream-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes ps-stream-pulse {
+	0%, 100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.35;
+		transform: scale(0.75);
+	}
+}
+
 /* Bubbles */
 .ps-msg__bubble {
 	padding: 4px 0 12px;
@@ -1496,6 +1530,35 @@
 	border: none;
 	color: var(--prompt-message-color);
 	max-width: 100%;
+}
+
+.ps-msg__bubble--streaming markdown ::ng-deep > *:last-child::after {
+	content: '';
+	display: inline-block;
+	width: 7px;
+	height: 1.05em;
+	margin-left: 4px;
+	vertical-align: text-bottom;
+	border-radius: 2px;
+	background: var(--color-primary, #00b4d8);
+	animation: ps-stream-cursor 0.8s steps(2, start) infinite;
+}
+
+@keyframes ps-stream-cursor {
+	0%, 100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.15;
+	}
+}
+
+.ps-msg__bubble--error {
+	color: var(--color-danger, #ef4444);
+	padding: 10px 14px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--color-danger, #ef4444) 9%, transparent);
+	border: 1px solid color-mix(in srgb, var(--color-danger, #ef4444) 28%, transparent);
 }
 
 .ps-msg__bubble--user {
@@ -2292,6 +2355,17 @@
 	color: var(--text-muted);
 	background: var(--surface-card);
 	box-shadow: none;
+}
+
+.ps-input-action--stop {
+	background: linear-gradient(135deg, #ef4444, #dc2626);
+	color: #fff;
+	box-shadow: 0 2px 12px rgba(239, 68, 68, 0.45);
+}
+
+.ps-input-action--stop:hover {
+	transform: scale(1.06);
+	box-shadow: 0 4px 16px rgba(239, 68, 68, 0.55);
 }
 
 /* Footer info */

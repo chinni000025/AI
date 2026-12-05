@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Constants;
+using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.Helpers;
 using AIEngineConnectivity.Models;
@@ -18,12 +18,14 @@ namespace AIEngineGateway.Controllers
         private readonly IConversationService _conversationService;
         private readonly ILogger<ConversationController> _logger;
         private readonly IOutputCacheStore _outputCacheStore;
+        private readonly IEngineLatch _engineLatch;
         public ConversationController(IConversationService conversationService,
-            ILogger<ConversationController> logger, IOutputCacheStore outputCacheStore)
+            ILogger<ConversationController> logger, IOutputCacheStore outputCacheStore, IEngineLatch engineLatch)
         {
             _conversationService = conversationService;
             _logger = logger;
             _outputCacheStore = outputCacheStore;
+            _engineLatch = engineLatch;
         }
 
         [HttpGet]
@@ -79,7 +81,7 @@ namespace AIEngineGateway.Controllers
 
         [HttpPost]
         [Route("send/{conversationId}/message")]
-        public async Task<IActionResult> SendMessage(Guid conversationId, [FromBody] AIRequest aiRequest,
+        public async Task SendMessage(Guid conversationId, [FromBody] AIRequest aiRequest,
             CancellationToken cancellationToken)
         {
             try
@@ -90,10 +92,7 @@ namespace AIEngineGateway.Controllers
                     Model = aiRequest.Model,
                     Provider = aiRequest.Provider
                 };
-
-                var response = await _conversationService.SendMessage(conversationId, aiRequest.ProjectId, messagePayload, cancellationToken);
-                await _outputCacheStore.EvictByTagAsync(PoliciesTags.UserDataTag, cancellationToken);
-                return Ok(new { response });
+                await StreamEngineResponseAsync(conversationId, aiRequest.ProjectId, messagePayload, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -104,7 +103,7 @@ namespace AIEngineGateway.Controllers
 
         [HttpPost]
         [Route("send/message")]
-        public async Task<IActionResult> SendNewMessage([FromBody] AIRequest aiRequest, CancellationToken cancellationToken)
+        public async Task SendNewMessage([FromBody] AIRequest aiRequest, CancellationToken cancellationToken)
         {
             try
             {
@@ -115,15 +114,42 @@ namespace AIEngineGateway.Controllers
                     Provider = aiRequest.Provider
                 };
 
-                var response = await _conversationService.SendMessage(null, aiRequest.ProjectId, messagePayload, cancellationToken);
-                await _outputCacheStore.EvictByTagAsync(PoliciesTags.UserDataTag, cancellationToken);
-                return Ok(new { response });
+                await StreamEngineResponseAsync(null, aiRequest.ProjectId, messagePayload, cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex.Message);
                 throw new Exception(ex.Message);
             }
+        }
+
+        private async Task StreamEngineResponseAsync(Guid? conversationId, Guid? ProjectId, MessagePayload messagePayload, CancellationToken cancellationToken)
+        {
+            Response.ContentType = "text/event-stream";
+            Response.Headers.CacheControl = "no-cache";
+            Response.Headers.Append("X-Accel-Buffering", "no");
+
+            var result = await _conversationService.SendMessage(conversationId, ProjectId, messagePayload, cancellationToken);
+            var metadata = _engineLatch.Serialize(new
+            {
+                conversationId = result.ConversationId,
+                title = result.Title,
+                isNewConversation = result.IsNewConversation
+            });
+
+            await Response.WriteAsync($"event: metadata\ndata: {metadata}\n\n", cancellationToken);
+            await foreach (var chunk in result.Stream.WithCancellation(cancellationToken))
+            {
+                var data = _engineLatch.Serialize(new
+                {
+                    content = chunk
+                });
+                await Response.WriteAsync($"event: message\ndata: {data}\n\n", cancellationToken);
+                await Response.Body.FlushAsync(cancellationToken);
+            }
+            await Response.WriteAsync("event: complete\ndata: {}\n\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
+            await _outputCacheStore.EvictByTagAsync(PoliciesTags.UserDataTag, cancellationToken);
         }
 
         [HttpDelete]

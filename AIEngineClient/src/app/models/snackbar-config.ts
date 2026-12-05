@@ -10,6 +10,8 @@ export interface ChatMessage {
   role: string;
   content: any;
   timestamp: string;
+  isStreaming?: boolean;
+  isError?: boolean;
 }
 
 export interface Conversation {

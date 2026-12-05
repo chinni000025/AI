@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { EngineCore } from './engine-core';
-import { ArchiveChat, EngineControllers, PaginationResponse } from './engine-route-constants';
+import { ArchiveChat, ChatStreamEvent, EngineControllers, PaginationResponse } from './engine-route-constants';
+import { Observable } from 'rxjs';
 @Injectable({
     providedIn: 'root',
 })
@@ -9,12 +10,12 @@ export class ChatService {
 
     constructor() { }
 
-    sendNewMessage(payload: any) {
-        return this.http.post(`${EngineControllers.ConversationController}/send/message`, payload);
+    sendNewMessage(payload: any, signal?: AbortSignal): Observable<ChatStreamEvent> {
+        return this.http.streamSse(`${EngineControllers.ConversationController}/send/message`, payload, signal);
     }
 
-    sendMessage(conversationId: string, payload: any) {
-        return this.http.post(`${EngineControllers.ConversationController}/send/${conversationId}/message`, payload);
+    sendMessage(conversationId: string, payload: any, signal?: AbortSignal): Observable<ChatStreamEvent> {
+        return this.http.streamSse(`${EngineControllers.ConversationController}/send/${conversationId}/message`, payload, signal);
     }
 
     getAllConversations() {

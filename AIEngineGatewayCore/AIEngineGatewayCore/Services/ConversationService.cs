@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Constants;
+using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.Entities;
 using AIEngineConnectivity.Helpers;
@@ -98,7 +98,7 @@ namespace AIEngineGateway.Services
             return conversations;
         }
 
-        public async Task<object> SendMessage(Guid? conversationId, Guid? projectID, MessagePayload messagePayload, CancellationToken cancellationToken)
+        public async Task<ChatStreamResult> SendMessage(Guid? conversationId, Guid? projectID, MessagePayload messagePayload, CancellationToken cancellationToken)
         {
             var currentUser = _UserService.GetCurrentUser;
             Conversation conversation = null;
@@ -158,12 +158,12 @@ namespace AIEngineGateway.Services
 
             try
             {
-                return new
+                return new ChatStreamResult
                 {
-                    conversationId = conversation.ConversationId,
-                    title = conversation.Title,
-                    isNewConversation = conversationId is null,
-                    output = StreamEngineResponseAsync(conversation, aiRequest, _UserService.GetCurrentUser.UserId, cancellationToken)
+                    ConversationId = conversation.ConversationId,
+                    Title = conversation.Title,
+                    IsNewConversation = conversationId is null,
+                    Stream = StreamEngineResponseAsync(conversation, aiRequest, _UserService.GetCurrentUser.UserId, cancellationToken)
                 };
             }
             catch

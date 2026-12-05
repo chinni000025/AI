@@ -1,7 +1,7 @@
 import { Component, ElementRef, HostListener, ViewChild, AfterViewChecked, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationDialog } from '../dialogs/confirmation-dialog/confirmation-dialog';
-import { Buttons, CatalogModel, CatalogProvider, EngineConstants, EngineRoutes, HubConfiguration, HubEndpoints } from '../../services/engine-route-constants';
+import { Buttons, CatalogModel, CatalogProvider, ChatStreamEvent, EngineConstants, EngineRoutes, HubConfiguration, HubEndpoints } from '../../services/engine-route-constants';
 import { DialogService } from '../../services/dialog.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SignalRService } from '../../services/signalr-service';
@@ -73,6 +73,9 @@ export class PromptSpace implements AfterViewChecked {
     menuOpensUp = false;
     favourites = new Set<string>();
     isTyping = false;
+    isStreaming = false;
+    private streamAbortController: AbortController | null = null;
+    private streamingMsgId: string | null = null;
     promptText = '';
 
     private pendingAutoSendVoicePrompt = false;
@@ -195,9 +198,40 @@ export class PromptSpace implements AfterViewChecked {
             this.scrollTimeout = null;
         }
         this.isEngineDriveDialogOpen = false;
+        this.stopStreaming();
         this.signalr.unsubscribeHub(HubEndpoints.NotificationHub, EngineConstants.ForceLogout);
         this.destroy$.next();
         this.destroy$.complete();
+    }
+
+    stopStreaming(): void {
+        if (this.streamAbortController) {
+            this.streamAbortController.abort();
+            this.streamAbortController = null;
+        }
+        this.finalizeStreamingMessage();
+    }
+
+    private finalizeStreamingMessage(): void {
+        if (this.streamingMsgId) {
+            this.messages = this.messages.map(m =>
+                m.id === this.streamingMsgId ? { ...m, isStreaming: false } : m
+            );
+            this.streamingMsgId = null;
+        }
+        this.isStreaming = false;
+        this.isTyping = false;
+        this.cdr.markForCheck();
+    }
+
+    private scrollToBottomDuringStream(): void {
+        if (this.showScrollToBottom) return;
+        const el = this.messageContainer?.nativeElement;
+        if (el) {
+            requestAnimationFrame(() => {
+                el.scrollTop = el.scrollHeight;
+            });
+        }
     }
 
     ngAfterViewChecked(): void {
@@ -380,6 +414,7 @@ export class PromptSpace implements AfterViewChecked {
     }
 
     startNewChat(): void {
+        this.stopStreaming();
         this.router.navigate([EngineRoutes.PromptSpace]);
         this.activeConversationId = null;
         this.activeProject = null;
@@ -391,6 +426,7 @@ export class PromptSpace implements AfterViewChecked {
     }
 
     loadConversation(conversationId: string, projectContext?: AIProjectInfo | null): void {
+        this.stopStreaming();
         this.activeConversationId = conversationId;
         if (projectContext !== undefined) {
             this.activeProject = projectContext;
@@ -565,6 +601,10 @@ export class PromptSpace implements AfterViewChecked {
     }
 
     sendMessage(projectId?: string): void {
+        if (this.isStreaming) {
+            return;
+        }
+
         const text = this.promptText.trim();
         if (!text) {
             return;
@@ -585,52 +625,106 @@ export class PromptSpace implements AfterViewChecked {
 
         this.shouldScrollToBottom = true;
         this.isTyping = true;
-        let promptToSend = text;
+        this.isStreaming = true;
+        this.streamingMsgId = null;
+        this.cdr.markForCheck();
+
+        const resolvedProjectId = projectId || this.activeProject?.id;
         const payload = {
-            Prompt: promptToSend,
+            Prompt: text,
             Model: this.selectedModel,
             Provider: this.selectedProvider,
-            ProjectId: projectId || this.activeProject?.id
-        }
+            ProjectId: resolvedProjectId
+        };
 
-        const Request$ = this.activeConversationId ? this.chatService.sendMessage(this.activeConversationId, payload) :
-            this.chatService.sendNewMessage(payload);
+        this.streamAbortController = new AbortController();
+        const request$ = this.activeConversationId
+            ? this.chatService.sendMessage(this.activeConversationId, payload, this.streamAbortController.signal)
+            : this.chatService.sendNewMessage(payload, this.streamAbortController.signal);
 
-        Request$.pipe(finalize(() => {
-            this.isTyping = false;
-            this.cdr.markForCheck();
-            this.shouldScrollToBottom = true;
-        })).subscribe({
-            next: (res: any) => {
-                if (res.response.isNewConversation) {
-                    this.activeConversationId = res.response.conversationId;
-                    this.loadConversations(); // load side bar.
-                    if (projectId || this.activeProject?.id) {
-                        this.getProjectConversation(projectId ?? this.activeProject?.id);
+        request$.pipe(
+            takeUntil(this.destroy$),
+            finalize(() => {
+                this.streamAbortController = null;
+                this.finalizeStreamingMessage();
+            })).subscribe({
+                next: (event: ChatStreamEvent) => {
+                    if (event.type === 'metadata') {
+                        const meta = event.data;
+                        if (meta?.conversationId && meta.isNewConversation) {
+                            // Set activeConversationId BEFORE navigate so route.paramMap does not reload & wipe streaming messages
+                            this.activeConversationId = meta.conversationId;
+                            this.loadConversations();
+                            if (resolvedProjectId) {
+                                this.getProjectConversation(resolvedProjectId);
+                            }
+                            this.router.navigate([EngineRoutes.PromptSpace, this.activeConversationId]);
+                        }
+                        return;
                     }
-                    this.router.navigate([EngineRoutes.PromptSpace, this.activeConversationId]);
+
+                    if (event.type === 'message') {
+                        const chunk = event.data?.content ?? '';
+                        if (!chunk) return;
+
+                        if (!this.streamingMsgId) {
+                            this.isTyping = false;
+                            const newId = this.generateId();
+                            this.streamingMsgId = newId;
+                            const aiMsg: ChatMessage = {
+                                id: newId,
+                                role: EngineConstants.Assistant,
+                                content: chunk,
+                                timestamp: this.getCurrentTime(),
+                                isStreaming: true
+                            };
+                            this.messages = [...this.messages, aiMsg];
+                        } else {
+                            this.messages = this.messages.map(m =>
+                                m.id === this.streamingMsgId
+                                    ? { ...m, content: `${m.content ?? ''}${chunk}` }
+                                    : m
+                            );
+                        }
+
+                        this.cdr.markForCheck();
+                        this.scrollToBottomDuringStream();
+                        return;
+                    }
+
+                    if (event.type === 'complete') {
+                        this.finalizeStreamingMessage();
+                    }
+                },
+                error: (err) => {
+                    this.isTyping = false;
+                    this.isStreaming = false;
+                    const errText = err?.message || 'Sorry, I encountered an error. Please try again.';
+
+                    if (this.streamingMsgId) {
+                        this.messages = this.messages.map(m =>
+                            m.id === this.streamingMsgId
+                                ? { ...m, content: `${m.content}\n\n_${errText}_`, isStreaming: false, isError: true }
+                                : m
+                        );
+                        this.streamingMsgId = null;
+                    } else {
+                        this.messages = [
+                            ...this.messages,
+                            {
+                                id: this.generateId(),
+                                role: EngineConstants.Assistant,
+                                content: errText,
+                                timestamp: this.getCurrentTime(),
+                                isError: true
+                            }
+                        ];
+                    }
+
+                    this.cdr.markForCheck();
+                    this.scrollToBottomDuringStream();
                 }
-                const aiMsg: ChatMessage = {
-                    id: this.generateId(),
-                    role: EngineConstants.Assistant,
-                    content: res.response?.output,
-                    timestamp: this.getCurrentTime(),
-                };
-                this.messages = [...this.messages, aiMsg];
-                this.cdr.markForCheck();
-                this.shouldScrollToBottom = true;
-            },
-            error: (err) => {
-                // Optionally show an error message in the chat
-                const errorMsg: ChatMessage = {
-                    id: this.generateId(),
-                    role: EngineConstants.Assistant,
-                    content: 'Sorry, I encountered an error. Please try again.',
-                    timestamp: this.getCurrentTime(),
-                };
-                this.messages = [...this.messages, errorMsg];
-            }
-        });
+            });
     }
 
     scrollToBottom(): void {

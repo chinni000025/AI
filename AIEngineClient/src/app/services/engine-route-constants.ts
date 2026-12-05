@@ -204,3 +204,17 @@ export interface EngineErrorResponseDto {
     correlationId?: string;
 }
 
+export interface ChatStreamMetadata {
+    conversationId: string;
+    title: string;
+    isNewConversation: boolean;
+}
+
+export interface ChatStreamMessageChunk {
+    content: string;
+}
+
+export type ChatStreamEvent =
+    | { type: 'metadata'; data: ChatStreamMetadata }
+    | { type: 'message'; data: ChatStreamMessageChunk }
+    | { type: 'complete' };

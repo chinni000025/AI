@@ -13,7 +13,7 @@ namespace AIEngineConnectivity.Services
         public Task<object> GetConversations(CancellationToken cancellationToken);
         public Task<object> GetFavouriteConversations(CancellationToken cancellationToken);
         public Task<object> GetConversationById(Guid conversationId, CancellationToken cancellationToken);
-        public Task<object> SendMessage(Guid? conversationId, Guid? projectId, MessagePayload messagePayload, CancellationToken cancellationToken);
+        public Task<ChatStreamResult> SendMessage(Guid? conversationId, Guid? projectId, MessagePayload messagePayload, CancellationToken cancellationToken);
         public Task<object> DeleteConversation(Guid conversationId, CancellationToken cancellationToken);
         public Task<object> UpdateConversation(Guid conversationId, JsonPatchDocument<ConversationPathDTO> jsonPatchDocument, CancellationToken cancellationToken);
         public Task<Object> GetArchiveChatsAsync(ArchiveChatRequest archiveChatRequest, CancellationToken cancellationToken);
