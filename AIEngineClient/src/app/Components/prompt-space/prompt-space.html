@@ -100,9 +100,9 @@
                                 (click)="toggleProjectChevron(proj, $event)"
                                 [title]="isProjectExpanded(proj) ? 'Collapse' : 'Expand'">
                                 <svg class="ps-proj-tree-chevron"
-                                    [class.ps-proj-tree-chevron--open]="isProjectExpanded(proj)"
-                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-                                    stroke-linecap="round" stroke-linejoin="round">
+                                    [class.ps-proj-tree-chevron--open]="isProjectExpanded(proj)" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                                    stroke-linejoin="round">
                                     <polyline points="6 9 12 15 18 9"></polyline>
                                 </svg>
                             </button>
@@ -430,8 +430,7 @@
                         <button type="button" class="ps-pv-icon-btn" (click)="openVoiceMode()" title="Voice input">
                             <app-svg-mic></app-svg-mic>
                         </button>
-                        <button type="button" class="ps-pv-send-btn ps-pv-send-btn--active"
-                            [disabled]="isStreaming"
+                        <button type="button" class="ps-pv-send-btn ps-pv-send-btn--active" [disabled]="isStreaming"
                             (click)="projectPromptText.trim() ? sendProjectMessage() : openVoiceMode()"
                             [title]="projectPromptText.trim() ? 'Send' : 'Voice'">
                             @if (projectPromptText.trim()) {
@@ -516,16 +515,9 @@
                     <div class="ps-msg__meta">
                         <span class="ps-msg__sender">AI Engine</span>
                         <span class="ps-msg__time">{{ formatTimestamp(msg.timestamp) }}</span>
-                        @if (msg.isStreaming) {
-                        <span class="ps-msg__stream-badge" aria-live="polite">
-                            <span class="ps-msg__stream-dot" aria-hidden="true"></span>
-                            Streaming
-                        </span>
-                        }
                     </div>
                     <div class="ps-msg__bubble ps-msg__bubble--assistant markdown-body"
-                        [class.ps-msg__bubble--streaming]="msg.isStreaming"
-                        [class.ps-msg__bubble--error]="msg.isError">
+                        [class.ps-msg__bubble--streaming]="msg.isStreaming" [class.ps-msg__bubble--error]="msg.isError">
                         <markdown [data]="msg.content"></markdown>
                     </div>
                     @if (!msg.isStreaming) {
@@ -753,13 +745,13 @@
                 </div>
 
                 <!-- Mic -->
-                <button class="ps-input-action ps-input-action--mic" [disabled]="isStreaming" title="Voice input" (click)="openVoiceMode()">
+                <button class="ps-input-action ps-input-action--mic" [disabled]="isStreaming" title="Voice input"
+                    (click)="openVoiceMode()">
                     <app-svg-mic></app-svg-mic>
                 </button>
 
                 <!-- Send / Stop -->
-                <button class="ps-input-action ps-input-action--send"
-                    [class.ps-input-action--stop]="isStreaming"
+                <button class="ps-input-action ps-input-action--send" [class.ps-input-action--stop]="isStreaming"
                     [disabled]="!isStreaming && promptText.trim().length == 0"
                     (click)="isStreaming ? stopStreaming() : sendMessage()"
                     [title]="isStreaming ? 'Stop generating' : 'Send'">
