@@ -11,6 +11,7 @@ set GATEWAY_CORE_SLN=AIEngineGatewayCore\AIEngineGatewayCore.slnx
 set GATEWAY_SLN=AIEngineGateway\AIEngineGateway.slnx
 set GATEWAY_PROJ=AIEngineGateway\AIEngineGateway.csproj
 set SPEECH_SLN=AIEngineSpeechRecognition\AIEngineSpeechRecognition.slnx
+set SYNTHESIS_SLN=AIEngineSpeechSynthesis\AIEngineSpeechSynthesis.slnx
 set INSTALLER_SLN=AIEngineInstaller\AIEngineInstaller.slnx
 set INSTALLER_PROJ=AIEngineInstaller\AIEngineInstaller.csproj
 set REDIS_SLN=AIEngineRedis\AIEngineRedis.slnx
@@ -24,6 +25,7 @@ if /I "%TARGET%"=="gatewaycore" goto build_gateway_core
 if /I "%TARGET%"=="aienginegateway_core" goto build_gateway_core
 if /I "%TARGET%"=="aienginegatewaycore" goto build_gateway_core
 if /I "%TARGET%"=="speech" goto build_speech
+if /I "%TARGET%"=="synthesis" goto build_synthesis
 if /I "%TARGET%"=="client" goto build_client
 if /I "%TARGET%"=="gateway" goto build_gateway
 if /I "%TARGET%"=="bridge" goto build_bridge
@@ -31,7 +33,7 @@ if /I "%TARGET%"=="installer" goto build_installer
 if /I "%TARGET%"=="redis" goto build_redis
 
 echo Unknown target: %TARGET%
-echo Usage: build.cmd [all^|connectivity^|core^|redis^|gateway_core^|speech^|client^|gateway^|bridge^|installer] [Release^|Debug]
+echo Usage: build.cmd [all^|connectivity^|core^|redis^|gateway_core^|speech^|synthesis^|client^|gateway^|bridge^|installer] [Release^|Debug]
 exit /b 1
 
 :build_all
@@ -42,6 +44,8 @@ if !errorlevel! neq 0 exit /b !errorlevel!
 call :build_core
 if !errorlevel! neq 0 exit /b !errorlevel!
 call :build_speech
+if !errorlevel! neq 0 exit /b !errorlevel!
+call :build_synthesis
 if !errorlevel! neq 0 exit /b !errorlevel!
 if exist "%GATEWAY_CORE_SLN%" (
     call :build_gateway_core
@@ -102,6 +106,13 @@ goto :eof
 echo.
 echo Building AIEngineSpeechRecognition (%CONFIG%)...
 dotnet build "%SPEECH_SLN%" -c "%CONFIG%"
+if !errorlevel! neq 0 exit /b !errorlevel!
+goto :eof
+
+:build_synthesis
+echo.
+echo Building AIEngineSpeechSynthesis (%CONFIG%)...
+dotnet build "%SYNTHESIS_SLN%" -c "%CONFIG%"
 if !errorlevel! neq 0 exit /b !errorlevel!
 goto :eof
 

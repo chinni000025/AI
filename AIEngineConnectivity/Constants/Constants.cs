@@ -111,6 +111,15 @@ namespace AIEngineConnectivity.Constants
         public const string ModelBaseDownloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8/resolve/main";
     }
 
+    public static class TTSConstants
+    {
+        public const string ModelsFolder = "Models";
+        public const string ModelFolder = "Models/Kokoro";
+        public const string ModelFileName = "kokoro-v1.0.fp16.onnx";
+        public const string VoicesFileName = "voices-v1.0.bin";
+        public const string ModelBaseDownloadUrl = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1";
+    }
+
     public static class Connection
     {
         public const string Google = "Google";
