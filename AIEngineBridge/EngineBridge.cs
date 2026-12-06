@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Services;
+using AIEngineConnectivity.Services;
 using AIEngineCore.Extensions;
 using AIEngineGateway.Extensions;
 using AIEngineGateway.Hub;
@@ -8,6 +8,7 @@ using AIEngineRedis.Configurations;
 using AIEngineRedis.Extensions;
 using AIEngineRedis.Services;
 using AIEngineSpeechRecognition.Extensions;
+using AIEngineSpeechSynthesis.Extensions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -26,6 +27,7 @@ namespace AIEngineBridge
             service.AddingJWtService(config);
             service.AddEngineCoreDependencies();
             service.AddEngineSpeechRecognition();
+            service.AddEngineSynthesisServiceExtension();
             service.AddSingleton<SttSessionRegistry>();
             service.AddTransient<TranscriptPump>();
             service.AddControllersWithViews()

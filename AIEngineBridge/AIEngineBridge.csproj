@@ -17,6 +17,7 @@
 		<ProjectReference Include="..\AIEngineGatewayCore\AIEngineGatewayCore\AIEngineGatewayCore.csproj" />
 		<ProjectReference Include="..\AIEngineCore\AIEngineCore.csproj" />
 		<ProjectReference Include="..\AIEngineSpeechRecognition\AIEngineSpeechRecognition.csproj" />
+		<ProjectReference Include="..\AIEngineSpeechSynthesis\AIEngineSpeechSynthesis.csproj" />
 		<ProjectReference Include="..\AIEngineGateway\AIEngineGateway.csproj" />
 		<ProjectReference Include="..\AIEngineRedis\AIEngineRedis.csproj" />
 	</ItemGroup>
