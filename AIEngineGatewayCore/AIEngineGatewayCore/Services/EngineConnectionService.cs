@@ -4,7 +4,6 @@ using AIEngineConnectivity.Entities;
 using AIEngineConnectivity.Models;
 using AIEngineConnectivity.Repositories;
 using AIEngineConnectivity.Services;
-using System.Text.Json;
 
 namespace AIEngineGateway.Services
 {
