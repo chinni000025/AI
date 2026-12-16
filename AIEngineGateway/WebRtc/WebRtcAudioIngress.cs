@@ -8,7 +8,8 @@ namespace AIEngineGateway.WebRtc;
 public sealed class WebRtcAudioIngress
 {
     private readonly record struct QueuedRtpAudio(byte[] Payload, AudioPacketMetadata Metadata);
-    public static async Task<(RTCPeerConnection peerConnection, string sdpAnswer)> CreateReceiverPeerAsync(string sdpOffer, IStreamingSttSession session,
+    public static async Task<(RTCPeerConnection peerConnection, WebRtcTtsAudioSender ttsSender, string sdpAnswer)>
+        CreateReceiverPeerAsync(string sdpOffer, IStreamingSttSession session,
                                 ILogger<WebRtcAudioIngress> logger, CancellationToken cancellationToken = default)
     {
         var config = new RTCConfiguration
@@ -22,9 +23,10 @@ public sealed class WebRtcAudioIngress
         var peerConnection = new RTCPeerConnection(config);
 
         // Add audio track for Opus 48kHz RecvOnly
-        var audioFormat = new AudioFormat(111, "opus", 48000, 2);
-        var audioTrack = new MediaStreamTrack(audioFormat, MediaStreamStatusEnum.RecvOnly);
+        var audioFormat = new AudioFormat(111, "opus", 48000, 2, "minptime=10;useinbandfec=1");
+        var audioTrack = new MediaStreamTrack(audioFormat, MediaStreamStatusEnum.SendRecv);
         peerConnection.addTrack(audioTrack);
+        var ttsSender = new WebRtcTtsAudioSender(peerConnection);
 
         // Single-reader FIFO channel preserves strict RTP packet order for stateful Opus decoding
         var ingressChannel = Channel.CreateBounded<QueuedRtpAudio>(new BoundedChannelOptions(256)
@@ -90,6 +92,7 @@ public sealed class WebRtcAudioIngress
         var result = peerConnection.setRemoteDescription(offerInit);
         if (result != SetDescriptionResultEnum.OK)
         {
+            await ttsSender.DisposeAsync();
             ingressChannel.Writer.TryComplete();
             peerConnection.Close("Invalid SDP offer");
             logger.LogError("Failed to set remote WebRTC description: {Result}", result);
@@ -123,6 +126,6 @@ public sealed class WebRtcAudioIngress
         }
 
         var finalSdp = peerConnection.localDescription?.sdp?.ToString() ?? answer.sdp;
-        return (peerConnection, finalSdp);
+        return (peerConnection, ttsSender, finalSdp);
     }
 }
