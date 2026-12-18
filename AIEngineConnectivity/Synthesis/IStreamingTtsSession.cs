@@ -6,6 +6,7 @@
     {
         Guid TurnId { get; }
         IAsyncEnumerable<TtsAudioChunk> SynthesizeAsync(IAsyncEnumerable<string> llmTextStream, CancellationToken cancellation = default);
+        void Cancel();
     }
 
     public interface IStreamingTtsSessionFactory

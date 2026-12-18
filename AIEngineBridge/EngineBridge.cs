@@ -27,7 +27,7 @@ namespace AIEngineBridge
             service.AddingJWtService(config);
             service.AddEngineCoreDependencies();
             service.AddEngineSpeechRecognition();
-            service.AddEngineSynthesisServiceExtension();
+            service.AddEngineSynthesisServiceExtension(config);
             service.AddSingleton<SttSessionRegistry>();
             service.AddTransient<TranscriptPump>();
             service.AddControllersWithViews()

@@ -9,6 +9,9 @@
     [class.vh-state--error]="interactionPhase === 'error'"
     [class.vh-state--muted]="isMuted">
 
+    <!-- Hidden WebRTC Remote TTS Audio Playback Sink -->
+    <audio #remoteTtsAudio autoplay playsinline [muted]="!isTtsEnabled" style="display: none;"></audio>
+
     <!-- Background Holographic Grid, Circuit Bus & Scan Beam -->
     <div class="vh-bg-layer" aria-hidden="true">
         <div class="vh-grid-bg"></div>
@@ -267,9 +270,9 @@
                 <div class="vh-net-callout">
                     <span class="vh-net-callout__label">ACTIVE PIPELINE</span>
                     <span class="vh-net-callout__val">{{ isBusyInitializing ? 'PREFETCHING...' : (interactionPhase === 'listening' ? 'FULL DUPLEX STANDBY' : interactionPhase.toUpperCase()) }}</span>
-                    <label class="vh-auto-toggle" (click)="toggleAutoContinue()">
+                    <label class="vh-auto-toggle" (click)="toggleAutoContinue()" title="Automatically submit finalized speech to AI">
                         <span class="vh-auto-toggle__box" [class.vh-auto-toggle__box--on]="isAutoContinue"></span>
-                        <span>AUTO PREFETCH LINK</span>
+                        <span>AUTO CONVERSE</span>
                     </label>
                 </div>
             </section>
@@ -481,11 +484,11 @@
                     </p>
                     }
 
-                    <!-- Future TTS / AI Spoken Reply Slot -->
-                    @if (aiResponseText || isAiSpeaking) {
-                    <div class="vh-ai-reply">
-                        <span class="vh-ai-reply__tag">AI CORE TX</span>
-                        <p class="vh-ai-reply__text">{{ aiResponseText || 'Synthesizing neural audio response…' }}</p>
+                    <!-- Live TTS / AI Spoken Reply Slot -->
+                    @if (aiResponseText || isAiSpeaking || isProcessingResponse) {
+                    <div class="vh-ai-reply" [class.vh-ai-reply--live]="isAiSpeaking || isProcessingResponse">
+                        <span class="vh-ai-reply__tag">{{ isAiSpeaking ? 'AI TX LIVE' : (isProcessingResponse ? 'THINKING' : 'AI CORE TX') }}</span>
+                        <p class="vh-ai-reply__text">{{ aiResponseText || (isProcessingResponse ? 'Processing neural response…' : 'Synthesizing neural audio response…') }}</p>
                     </div>
                     }
                 </div>
@@ -630,19 +633,19 @@
             </button>
 
             <!-- Engage / Pause Core -->
-            @if (interactionPhase === 'listening') {
-            <button type="button" class="vh-cmd-btn vh-cmd-btn--stop" (click)="stopVoiceListening()">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                    <rect x="5" y="5" width="14" height="14" rx="2" />
-                </svg>
-                <span>STOP CAPTURE</span>
-            </button>
-            } @else if (isAiSpeaking) {
+            @if (isAiSpeaking || isProcessingResponse) {
             <button type="button" class="vh-cmd-btn vh-cmd-btn--stop" (click)="interruptTtsSpeech()">
                 <svg viewBox="0 0 24 24" fill="currentColor">
                     <rect x="5" y="5" width="14" height="14" rx="2" />
                 </svg>
                 <span>INTERRUPT AI</span>
+            </button>
+            } @else if (interactionPhase === 'listening') {
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--stop" (click)="stopVoiceListening()">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="5" y="5" width="14" height="14" rx="2" />
+                </svg>
+                <span>STOP CAPTURE</span>
             </button>
             } @else {
             <button type="button" class="vh-cmd-btn vh-cmd-btn--primary" (click)="startVoiceSession()"
@@ -651,6 +654,17 @@
                     <path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm-7 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V21h3v2H8v-2h3v-2.08A7 7 0 0 1 5 12z" />
                 </svg>
                 <span>{{ hasTranscript ? 'SPEAK MORE' : 'ENGAGE VOICE' }}</span>
+            </button>
+            }
+
+            <!-- Converse Live in Voice HUD -->
+            @if (hasUnsentSpeech && !isProcessingResponse && !isAiSpeaking) {
+            <button type="button" class="vh-cmd-btn vh-cmd-btn--ask" (click)="sendManualVoiceTurn()"
+                title="Ask AI directly in live voice mode">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                <span>ASK AI LIVE</span>
             </button>
             }
 
