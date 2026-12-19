@@ -72,10 +72,14 @@ public sealed class StreamingTtsSession : IStreamingTtsSession
         {
             if (!completedNormally)
             {
-
+                Cancel();
+                try { await pipelineTask; } catch (OperationCanceledException) { }
             }
         }
-        await pipelineTask;
+        if (completedNormally)
+        {
+            await pipelineTask;
+        }
     }
 
     private async Task RunPipelineAsync(IAsyncEnumerable<string> llmTextStream,
@@ -135,7 +139,7 @@ public sealed class StreamingTtsSession : IStreamingTtsSession
             _pcm24Channel.TryComplete();
             _pcm48Output.Writer.TryComplete();
             _sessionCts.Dispose();
-            _admissionGate.Release();
+            try { _admissionGate.Release(); } catch (ObjectDisposedException) { }
         }
         return ValueTask.CompletedTask;
     }
