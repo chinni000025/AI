@@ -1,6 +1,6 @@
 ﻿namespace AIEngineSpeechSynthesis.Audio;
 
-public sealed class KokoroUpsampler24To48
+public sealed class AudioUpsampler24To48
 {
     private float _previousSample;
     private bool _hasPreviousSample;

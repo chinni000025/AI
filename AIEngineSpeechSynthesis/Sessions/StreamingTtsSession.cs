@@ -57,7 +57,7 @@ public sealed class StreamingTtsSession : IStreamingTtsSession
         var ct = tokenSource.Token;
         var producer = new TtsTextStreamProducer(_ttsMarkdownCleaner);
         var textProcessor = new EngineTextStreamProcessor(_ttsEngine);
-        var audioProcessor = new TtsAudioStreamProcessor(new KokoroUpsampler24To48());
+        var audioProcessor = new TtsAudioStreamProcessor(new AudioUpsampler24To48());
         bool completedNormally = false;
         Task pipelineTask = RunPipelineAsync(llmTextStream, producer, textProcessor, audioProcessor, ct);
         try

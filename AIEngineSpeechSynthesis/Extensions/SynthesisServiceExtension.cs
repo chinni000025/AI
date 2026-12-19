@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Synthesis;
+using AIEngineConnectivity.Synthesis;
 using AIEngineSpeechSynthesis.Configuration;
 using AIEngineSpeechSynthesis.Core;
 using AIEngineSpeechSynthesis.Hosting;
@@ -24,10 +24,10 @@ public static class SynthesisServiceExtension
         }
 
         services.AddHttpClient();
-        services.AddSingleton<ITtsModelProvisioner, KokoroModelProvisioner>();
+        services.AddSingleton<ITtsModelProvisioner, PiperModelProvisioner>();
         services.AddSingleton<TtsMarkdownCleaner>();
-        services.AddSingleton<KokoroTtsEngine>();
-        services.AddSingleton<ITtsEngine>(sp => sp.GetRequiredService<KokoroTtsEngine>());
+        services.AddSingleton<PiperTtsEngine>();
+        services.AddSingleton<ITtsEngine>(sp => sp.GetRequiredService<PiperTtsEngine>());
         services.AddSingleton<IStreamingTtsSessionFactory, StreamingTtsSessionFactory>();
         return services;
     }
