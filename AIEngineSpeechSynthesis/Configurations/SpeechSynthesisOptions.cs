@@ -16,12 +16,12 @@ public sealed class SpeechSynthesisOptions
     /// <summary>
     /// Speaking speed multiplier for Piper TTS (1.0 = model default, ~0.70 = natural conversational pace for lessac-low).
     /// </summary>
-    public float SpeechSpeed { get; set; } = 0.70f;
+    public float SpeechSpeed { get; set; } = 0.80f;
 
     /// <summary>
     /// Pause scale between synthesized sentences (0.2 = default, 0.35 = slightly more natural breathing room).
     /// </summary>
-    public float SilenceScale { get; set; } = 0.35f;
+    public float SilenceScale { get; set; } = 0.45f;
 
     /// <summary>
     /// Number of parallel synthesis workers.
