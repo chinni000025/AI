@@ -1,0 +1,6 @@
+@AIEngineNexus_HostAddress = http://localhost:5236
+
+GET {{AIEngineNexus_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
