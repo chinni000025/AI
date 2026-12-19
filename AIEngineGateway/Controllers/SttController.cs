@@ -15,12 +15,9 @@ public class SttController : ControllerBase
     private readonly ILogger<SttController> _logger;
     private readonly ILogger<WebRtcAudioIngress> _webRtcLogger;
 
-    public SttController(
-        IStreamingSttSessionFactory sessionFactory,
-        SttSessionRegistry sessionRegistry,
-        TranscriptPump transcriptPump,
-        ILogger<SttController> logger,
-        ILogger<WebRtcAudioIngress> webRtcLogger)
+    public SttController(IStreamingSttSessionFactory sessionFactory,
+        SttSessionRegistry sessionRegistry, TranscriptPump transcriptPump,
+        ILogger<SttController> logger, ILogger<WebRtcAudioIngress> webRtcLogger)
     {
         _sessionFactory = sessionFactory;
         _sessionRegistry = sessionRegistry;
@@ -32,21 +29,25 @@ public class SttController : ControllerBase
     [HttpPost("offer")]
     public async Task<IActionResult> HandleOffer([FromBody] SttOfferRequest request, CancellationToken cancellationToken)
     {
+        IStreamingSttSession? session = null;
+        CancellationTokenSource? cancellationTokenSource = null;
+
         try
         {
             var sessionOptions = new SttSessionOptions(SessionId: request.SessionId, UserId: request.ConnectionId);
-            var session = await _sessionFactory.CreateAsync(sessionOptions, cancellationToken);
+            session = await _sessionFactory.CreateAsync(sessionOptions, cancellationToken);
+            cancellationTokenSource = new CancellationTokenSource();
 
-            var cancellationTokenSource = new CancellationTokenSource();
-            var (peerConnection, sdpAnswer) = await WebRtcAudioIngress.CreateReceiverPeerAsync(request.SdpOffer, session, _webRtcLogger, cancellationTokenSource.Token);
+            var (peerConnection, ttsSender, sdpAnswer) = await WebRtcAudioIngress.CreateReceiverPeerAsync(
+                request.SdpOffer, session, _webRtcLogger, cancellationTokenSource.Token);
 
-            var context = new ActiveSttContext(request.SessionId, request.ConnectionId, session, peerConnection, cancellationTokenSource);
+            var userId = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var context = new ActiveSttContext(
+                request.SessionId, request.ConnectionId, userId,
+                session, peerConnection, ttsSender, cancellationTokenSource);
 
             _sessionRegistry.Register(context);
 
-            var userId = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-
-            // Start SignalR transcript pump in background for this session
             _ = Task.Run(async () =>
             {
                 await _transcriptPump.StartAsync(session, request.ConnectionId, userId, cancellationTokenSource.Token);
@@ -56,7 +57,16 @@ public class SttController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to initialize STT WebRTC session {SessionId}", request.SessionId);
+            if (cancellationTokenSource is not null)
+            {
+                cancellationTokenSource.Cancel();
+                cancellationTokenSource.Dispose();
+            }
+            if (session is not null)
+            {
+                await session.DisposeAsync();
+            }
+            _logger.LogError(ex, "Failed to initialize STT/TTS WebRTC session {SessionId}", request.SessionId);
             return BadRequest(new { error = ex.Message });
         }
     }
