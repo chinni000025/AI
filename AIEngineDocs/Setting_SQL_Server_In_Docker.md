@@ -1,4 +1,4 @@
-# SQL Server Docker Setup on Windows 11
+# SQL Server 2025 Docker Setup on Windows 11
 
 ## Prerequisites
 
@@ -65,15 +65,15 @@ Docker version 28.x.x
 
 ---
 
-# Step 3: Download SQL Server Docker Image
+# Step 3: Download SQL Server 2025 Docker Image
 
 Run the following command:
 
 ```bash
-docker pull mcr.microsoft.com/mssql/server:2022-latest
+docker pull mcr.microsoft.com/mssql/server:2025-latest
 ```
 
-This downloads the official Microsoft SQL Server image.
+This downloads the official Microsoft SQL Server 2025 image.
 
 ---
 
@@ -87,7 +87,7 @@ docker run -e "ACCEPT_EULA=Y" ^
 -p 1433:1433 ^
 --name sqlserver ^
 -v sqlvolume:/var/opt/mssql ^
--d mcr.microsoft.com/mssql/server:2022-latest
+-d mcr.microsoft.com/mssql/server:2025-latest
 ```
 
 ---
