@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Synthesis;
+using AIEngineConnectivity.Synthesis;
 using AIEngineSpeechSynthesis.Streaming;
 using System.Threading.Channels;
 
@@ -18,13 +18,13 @@ public sealed class EngineTextStreamProcessor(ITtsEngine ttsEngine)
                 if (!await ttsAudioChannel.WaitToWriteAsync(cancellationToken))
                     break;
 
+                var sampleRate = ttsEngine is PiperTtsEngine piper ? piper.OutputSampleRate : PiperTtsEngine.SampleRate;
                 await ttsEngine.ProcessTextAsync(chunk.Text,
                     samples => ttsAudioChannel.
-                    TryWriteFromSynthesisCallback(chunk.TurnId, samples, KokoroTtsEngine.SampleRate),
+                    TryWriteFromSynthesisCallback(chunk.TurnId, samples, sampleRate),
                     VoiceId, cancellationToken);
-
-                ttsAudioChannel.TryComplete();
             }
+            ttsAudioChannel.TryComplete();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
