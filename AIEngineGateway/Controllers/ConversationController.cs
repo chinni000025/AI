@@ -84,43 +84,26 @@ namespace AIEngineGateway.Controllers
         public async Task SendMessage(Guid conversationId, [FromBody] AIRequest aiRequest,
             CancellationToken cancellationToken)
         {
-            try
+            MessagePayload messagePayload = new MessagePayload()
             {
-                MessagePayload messagePayload = new MessagePayload()
-                {
-                    Content = aiRequest.Prompt,
-                    Model = aiRequest.Model,
-                    Provider = aiRequest.Provider
-                };
-                await StreamEngineResponseAsync(conversationId, aiRequest.ProjectId, messagePayload, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex.Message);
-                throw new Exception(ex.Message);
-            }
+                Content = aiRequest.Prompt,
+                Model = aiRequest.Model,
+                Provider = aiRequest.Provider
+            };
+            await StreamEngineResponseAsync(conversationId, aiRequest.ProjectId, messagePayload, cancellationToken);
         }
 
         [HttpPost]
         [Route("send/message")]
         public async Task SendNewMessage([FromBody] AIRequest aiRequest, CancellationToken cancellationToken)
         {
-            try
+            MessagePayload messagePayload = new MessagePayload()
             {
-                MessagePayload messagePayload = new MessagePayload()
-                {
-                    Content = aiRequest.Prompt,
-                    Model = aiRequest.Model,
-                    Provider = aiRequest.Provider
-                };
-
-                await StreamEngineResponseAsync(null, aiRequest.ProjectId, messagePayload, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex.Message);
-                throw new Exception(ex.Message);
-            }
+                Content = aiRequest.Prompt,
+                Model = aiRequest.Model,
+                Provider = aiRequest.Provider
+            };
+            await StreamEngineResponseAsync(null, aiRequest.ProjectId, messagePayload, cancellationToken);
         }
 
         private async Task StreamEngineResponseAsync(Guid? conversationId, Guid? ProjectId, MessagePayload messagePayload, CancellationToken cancellationToken)
