@@ -1667,9 +1667,9 @@
 }
 
 .vh-transcript-deck__body {
-    padding: 10px 16px 12px;
-    min-height: 68px;
-    max-height: 118px;
+    padding: 10px 16px 10px;
+    min-height: 58px;
+    max-height: 98px;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--vh-primary) transparent;
@@ -1711,7 +1711,7 @@
     padding-top: 8px;
     border-top: 1px dashed var(--vh-panel-border);
     display: flex;
-    align-items: baseline;
+    align-items: flex-start;
     gap: 8px;
 }
 
@@ -1736,6 +1736,90 @@
     font-size: 0.85rem;
     line-height: 1.45;
     color: var(--vh-text);
+}
+
+.vh-text-composer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--vh-panel-border);
+    background: rgba(0, 0, 0, 0.22);
+}
+
+:host-context(.light) .vh-text-composer,
+.vh-root.light .vh-text-composer {
+    background: rgba(2, 132, 199, 0.05);
+}
+
+.vh-text-composer__prefix {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--vh-panel-border-bright);
+    color: var(--vh-primary);
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
+
+.vh-text-composer__input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--vh-panel-border);
+    border-radius: 999px;
+    background: rgba(4, 15, 24, 0.55);
+    color: var(--vh-text);
+    font-size: 0.84rem;
+    padding: 7px 14px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+:host-context(.light) .vh-text-composer__input,
+.vh-root.light .vh-text-composer__input {
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.vh-text-composer__input::placeholder {
+    color: var(--vh-text-muted);
+}
+
+.vh-text-composer__input:focus {
+    border-color: var(--vh-primary);
+    box-shadow: 0 0 12px var(--vh-state-glow);
+}
+
+.vh-text-composer__send {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--vh-primary);
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.2), rgba(16, 185, 129, 0.18));
+    color: var(--vh-text);
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.vh-text-composer__send svg {
+    width: 13px;
+    height: 13px;
+}
+
+.vh-text-composer__send:hover:not(:disabled) {
+    box-shadow: 0 0 14px var(--vh-state-glow);
+    filter: brightness(1.1);
+}
+
+.vh-text-composer__send:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
 }
 
 /* ============================================================================

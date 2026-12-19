@@ -506,7 +506,10 @@ export class PromptSpace implements AfterViewChecked {
         this.router.navigate([`/${EngineRoutes.VoiceInteraction}`], {
             state: {
                 conversationId: this.activeConversationId,
-                existingPromptText: existingPrompt
+                existingPromptText: existingPrompt,
+                model: this.selectedModel,
+                provider: this.selectedProvider,
+                projectId: this.activeProject?.id ?? null
             }
         });
     }

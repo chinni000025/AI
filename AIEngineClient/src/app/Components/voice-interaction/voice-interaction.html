@@ -492,6 +492,32 @@
                     </div>
                     }
                 </div>
+
+                <!-- Direct Text Command Input (Streams AI Reply as Live TTS) -->
+                <div class="vh-text-composer">
+                    <span class="vh-text-composer__prefix" aria-hidden="true">TX</span>
+                    <input
+                        type="text"
+                        class="vh-text-composer__input"
+                        [value]="typedPrompt"
+                        (input)="onTypedPromptInput($event)"
+                        (keydown)="onTypedPromptKeydown($event)"
+                        placeholder="Type a prompt to hear the AI reply via live TTS…"
+                        autocomplete="off"
+                        aria-label="Type a prompt for live TTS response" />
+                    <button
+                        type="button"
+                        class="vh-text-composer__send"
+                        (click)="sendTypedPrompt()"
+                        [disabled]="!canSendTypedPrompt"
+                        title="Send text and play AI response via TTS">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="22" y1="2" x2="11" y2="13" />
+                            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                        </svg>
+                        <span>SPEAK</span>
+                    </button>
+                </div>
             </div>
         </section>
 
