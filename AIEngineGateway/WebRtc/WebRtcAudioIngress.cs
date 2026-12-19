@@ -26,7 +26,7 @@ public sealed class WebRtcAudioIngress
         var audioFormat = new AudioFormat(111, "opus", 48000, 2, "minptime=10;useinbandfec=1");
         var audioTrack = new MediaStreamTrack(audioFormat, MediaStreamStatusEnum.SendRecv);
         peerConnection.addTrack(audioTrack);
-        var ttsSender = new WebRtcTtsAudioSender(peerConnection);
+        var ttsSender = new WebRtcTtsAudioSender(peerConnection, logger);
 
         // Single-reader FIFO channel preserves strict RTP packet order for stateful Opus decoding
         var ingressChannel = Channel.CreateBounded<QueuedRtpAudio>(new BoundedChannelOptions(256)
