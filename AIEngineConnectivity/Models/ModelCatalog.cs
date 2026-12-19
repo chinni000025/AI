@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Constants;
+using AIEngineConnectivity.Constants;
 
 namespace AIEngineConnectivity.Models
 {
@@ -64,6 +64,19 @@ namespace AIEngineConnectivity.Models
                     new("command-a-vision-07-2025", "CommandA Vision"),
                     new("command-a-plus-05-2026", "CommandA Plus"),
                     new("command-a-translate-08-2025", "CommandA Translate")
+                }
+            },
+
+            new()
+            {
+                Name = EngineModelProviders.Nvidia,
+                Models = new List<ModelInfo>
+                {
+                    new("nvidia/nemotron-3.5-bolt-e4b", "Nemotron 3.5 Bolt E4B"),
+                    new("nvidia/nemotron-3.5-lightning-30b-a3b", "Nemotron 3.5 Lightning 30B"),
+                    new("nvidia/nemotron-3.5-super-vl-120b-a12b", "Nemotron 3.5 Super VL 120B"),
+                    new("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "Nemotron 3 Nano Omni 30B"),
+                    new("nvidia/nemotron-3-ultra-550b-a55b", "Nemotron 3 Ultra 550B")
                 }
             },
 

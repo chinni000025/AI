@@ -134,6 +134,7 @@ namespace AIEngineGateway.Extensions
             services.Configure<HuggingFaceApiKeyConfiguration>(config.GetSection("HuggingFace"));
             services.Configure<OpenRouterAPiKeyConfiguration>(config.GetSection("OpenRouter"));
             services.Configure<CohereApiKeyConfiguration>(config.GetSection("Cohere"));
+            services.Configure<NvidiaApiKeyConfiguration>(config.GetSection("Nvidia"));
             services.Configure<WorkerConfiguration>(config.GetSection("WorkersConfiguration"));
             services.Configure<UserRateLimiterOptions>(config.GetSection("UserRateLimiter"));
             services.Configure<ServerRateLimiterOptions>(config.GetSection("ServerRateLimiter"));

@@ -1,4 +1,4 @@
-﻿using AIEngineConnectivity.Synthesis;
+using AIEngineConnectivity.Synthesis;
 using System.Threading.Channels;
 
 namespace AIEngineSpeechSynthesis.Streaming
@@ -20,6 +20,6 @@ namespace AIEngineSpeechSynthesis.Streaming
         public ChannelReader<TtsTextChunk> Reader => _channel.Reader;
         public ChannelWriter<TtsTextChunk> Writer => _channel.Writer;
 
-        public async Task<bool> TryComplete(Exception? exception = null) => _channel.Writer.TryComplete(exception);
+        public bool TryComplete(Exception? exception = null) => _channel.Writer.TryComplete(exception);
     }
 }

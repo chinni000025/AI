@@ -45,6 +45,7 @@ namespace AIEngineCore.Extensions
             services.AddSingleton<OllamaProviders>();
             services.AddSingleton<OpenRouterProvider>();
             services.AddSingleton<CohereProvider>();
+            services.AddSingleton<NvidiaProvider>();
         }
 
         public static void AddingHostingServices(IServiceCollection services)
@@ -62,6 +63,7 @@ namespace AIEngineCore.Extensions
             services.AddSingleton<IAIEngineRouter, HuggingFaceRouter>();
             services.AddSingleton<IAIEngineRouter, Ollamarouter>();
             services.AddSingleton<IAIEngineRouter, OpenRouter_Router>();
+            services.AddSingleton<IAIEngineRouter, NvidiaRouter>();
             services.AddSingleton<IEngineNotificationRouter, EngineEmailRouter>();
         }
     }

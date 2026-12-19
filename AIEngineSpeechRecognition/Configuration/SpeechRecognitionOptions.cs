@@ -1,4 +1,4 @@
-﻿namespace AIEngineSpeechRecognition.Configuration
+namespace AIEngineSpeechRecognition.Configuration
 {
     public class SpeechRecognitionOptions
     {
@@ -13,9 +13,10 @@
     public class SherpaStreamingOptions
     {
         /// <summary>
-        /// Threads per ONNX inference call. Keep conservative (2-4) so multiple concurrent callers do not thrash CPU.
+        /// Threads per ONNX session (Sherpa creates 3 sessions: encoder, decoder, joiner).
+        /// Keep at 1 on CPU hosts to eliminate ORT busy spin-wait threads starving Kokoro TTS and the host.
         /// </summary>
-        public int NumThreads { get; set; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+        public int NumThreads { get; set; } = 1;
 
         public string Provider { get; set; } = "cpu";
         public string DecodingMethod { get; set; } = "greedy_search";

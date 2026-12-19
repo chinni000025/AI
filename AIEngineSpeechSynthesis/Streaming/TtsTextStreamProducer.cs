@@ -21,7 +21,7 @@ public sealed class TtsTextStreamProducer(TtsMarkdownCleaner markDownCleaner)
             {
                 await ttsTextChannel.Writer.WriteAsync(chunk, cancellation);
             }
-
+            ttsTextChannel.TryComplete();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
