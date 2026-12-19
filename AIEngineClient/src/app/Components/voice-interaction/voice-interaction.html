@@ -294,62 +294,47 @@
             <!-- Interactive Stark Arc Reactor Hub -->
             <div class="vh-reactor-arena">
 
-                <!-- Left Hardware Stage Callout Pins (Mirrors reference HUD pins) -->
+                <!-- Left Hardware Stage Callout Badges -->
                 <div class="vh-pins vh-pins--left" aria-hidden="true">
                     <div class="vh-pin vh-pin--1" [class.vh-pin--lit]="micPermissionStatus === 'granted'">
                         <span class="vh-pin__label">MIC PREFETCH</span>
-                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__dot"></span>
                     </div>
                     <div class="vh-pin vh-pin--2" [class.vh-pin--lit]="sttConnectionState === 'connected'">
                         <span class="vh-pin__label">WEBRTC ICE</span>
-                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__dot"></span>
                     </div>
                     <div class="vh-pin vh-pin--3" [class.vh-pin--lit]="isUserSpeaking && !isMuted">
                         <span class="vh-pin__label">VOICE VAD</span>
-                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__dot"></span>
                     </div>
                 </div>
 
                 <!-- Concentric Animated Robotic Core -->
                 <div class="vh-reactor-shell" [style.--vh-energy]="voiceEnergy">
-                    <!-- GPU-Composited Reactive Energy Halo & Conic Radar Sweep -->
+                    <!-- Lightweight Holographic Reticle Halo -->
                     <span class="vh-energy-halo" aria-hidden="true"></span>
                     <span class="vh-voice-corona" aria-hidden="true"></span>
                     <span class="vh-radar-sweep" aria-hidden="true"></span>
 
-                    <!-- Expanding Acoustic Shockwave Ripples -->
+                    <!-- Subtle Acoustic Ripples -->
                     <span class="vh-ripple vh-ripple--1"></span>
                     <span class="vh-ripple vh-ripple--2"></span>
-                    <span class="vh-ripple vh-ripple--3"></span>
 
-                    <!-- Layer 1: Outer Perimeter Caliper Ring -->
-                    <svg class="vh-ring vh-ring--radar" viewBox="0 0 400 400" aria-hidden="true">
-                        <circle class="vh-svg-perimeter" cx="200" cy="200" r="192" />
-                        <circle class="vh-svg-ticks" cx="200" cy="200" r="182" />
-                        <!-- Corner Lugs -->
-                        <path class="vh-svg-lug" d="M 200 4 L 200 18 M 200 382 L 200 396 M 4 200 L 18 200 M 382 200 L 396 200" />
+                    <!-- Layer 1: Precision Outer Hairline Caliper -->
+                    <svg class="vh-ring vh-ring--radar" viewBox="0 0 200 200" aria-hidden="true">
+                        <circle class="vh-svg-perimeter" cx="100" cy="100" r="95" />
+                        <path class="vh-svg-lug" d="M 100 1 L 100 9 M 100 191 L 100 199 M 1 100 L 9 100 M 191 100 L 199 100" />
                     </svg>
 
-                    <!-- Layer 2: Segmented Armor Shroud + Crimson Highlight Arc (Direct Stark Visual) -->
-                    <svg class="vh-ring vh-ring--armor" viewBox="0 0 400 400" aria-hidden="true">
-                        <circle class="vh-svg-armor-base" cx="200" cy="200" r="164" />
-                        <circle class="vh-svg-armor-crimson" cx="200" cy="200" r="164" />
-                        <circle class="vh-svg-armor-inner" cx="200" cy="200" r="149" />
+                    <!-- Layer 2: Minimal Orbital Scan Arcs -->
+                    <svg class="vh-ring vh-ring--orbit" viewBox="0 0 200 200" aria-hidden="true">
+                        <circle class="vh-svg-orbit-a" cx="100" cy="100" r="82" />
+                        <circle class="vh-svg-armor-crimson" cx="100" cy="100" r="82" />
+                        <circle class="vh-svg-orbit-b" cx="100" cy="100" r="71" />
                     </svg>
 
-                    <!-- Layer 3: Precision Bladed Turbine / Fin Ring -->
-                    <svg class="vh-ring vh-ring--turbine" viewBox="0 0 400 400" aria-hidden="true">
-                        <circle class="vh-svg-turbine-teeth" cx="200" cy="200" r="134" />
-                        <circle class="vh-svg-turbine-guide" cx="200" cy="200" r="122" />
-                    </svg>
-
-                    <!-- Layer 4: Fast Counter-Rotating Plasma Scan Arcs -->
-                    <svg class="vh-ring vh-ring--orbit" viewBox="0 0 400 400" aria-hidden="true">
-                        <circle class="vh-svg-orbit-a" cx="200" cy="200" r="110" />
-                        <circle class="vh-svg-orbit-b" cx="200" cy="200" r="98" />
-                    </svg>
-
-                    <!-- Layer 5: 360-Degree Live Radial Audio Visualizer Crown -->
+                    <!-- Layer 3: Compact 360-Degree Live Audio Visualizer Crown -->
                     <div class="vh-radial-eq" aria-hidden="true">
                         @for (bar of waveformBars; track $index) {
                         <span class="vh-radial-eq__bar"
@@ -360,7 +345,7 @@
                         }
                     </div>
 
-                    <!-- Layer 6: Clickable Central Titanium/Energy Orb -->
+                    <!-- Layer 4: Sleek Clickable Central Core Orb -->
                     <button type="button" class="vh-core-btn"
                         (click)="toggleCoreInteraction()"
                         [disabled]="sttState === 'stopping'"
@@ -412,19 +397,19 @@
                     </button>
                 </div>
 
-                <!-- Right Hardware Stage Callout Pins -->
+                <!-- Right Hardware Stage Callout Badges -->
                 <div class="vh-pins vh-pins--right" aria-hidden="true">
                     <div class="vh-pin vh-pin--4" [class.vh-pin--lit]="sttState === 'listening'">
-                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__dot"></span>
                         <span class="vh-pin__label">SHERPA STT</span>
                     </div>
                     <div class="vh-pin vh-pin--5" [class.vh-pin--lit]="interactionPhase === 'processing'">
-                        <span class="vh-pin__stem"></span>
+                        <span class="vh-pin__dot"></span>
                         <span class="vh-pin__label">INTENT AI</span>
                     </div>
                     <div class="vh-pin vh-pin--6" [class.vh-pin--lit]="isAiSpeaking || isTtsEnabled">
-                        <span class="vh-pin__stem"></span>
-                        <span class="vh-pin__label">NEURAL TTS</span>
+                        <span class="vh-pin__dot"></span>
+                        <span class="vh-pin__label">PIPER TTS</span>
                     </div>
                 </div>
             </div>
@@ -437,29 +422,36 @@
                 </svg>
             </div>
 
-            <!-- Live Transcript & AI Response Console -->
-            <div class="vh-transcript-deck" [class.vh-transcript-deck--active]="hasTranscript || !!aiResponseText">
+            <!-- Holographic Blueprint Live Response Canvas -->
+            <div class="vh-transcript-deck vh-blueprint-deck" [class.vh-transcript-deck--active]="hasTranscript || !!aiResponseText || isAiSpeaking || isProcessingResponse">
+                <span class="vh-bp-corner vh-bp-corner--tl" aria-hidden="true"></span>
+                <span class="vh-bp-corner vh-bp-corner--tr" aria-hidden="true"></span>
+                <span class="vh-bp-corner vh-bp-corner--bl" aria-hidden="true"></span>
+                <span class="vh-bp-corner vh-bp-corner--br" aria-hidden="true"></span>
+
                 <div class="vh-transcript-deck__header">
                     <div class="vh-transcript-deck__tabs">
                         <span class="vh-deck-badge vh-deck-badge--stt">
                             <span class="vh-deck-badge__dot"></span>
-                            LIVE TRANSCRIPT // USER
+                            BLUEPRINT // LIVE TRANSCRIPT
                         </span>
                         @if (isTtsEnabled) {
                         <span class="vh-deck-badge vh-deck-badge--tts" [class.vh-deck-badge--active]="isAiSpeaking || !!aiResponseText">
-                            VOICE OUTPUT // {{ isAiSpeaking ? 'SPEAKING' : 'STANDBY' }}
+                            VOICE OUTPUT // {{ isAiSpeaking ? 'STREAMING' : (isProcessingResponse ? 'THINKING' : 'STANDBY') }}
                         </span>
                         }
                     </div>
 
-                    @if (hasTranscript) {
+                    @if (hasTranscript || aiResponseText) {
                     <button type="button" class="vh-clear-btn" (click)="clearTranscript()" title="Clear captured text">
                         CLEAR
                     </button>
                     }
                 </div>
 
-                <div class="vh-transcript-deck__body">
+                <!-- Pinned User Prompt Strip -->
+                <div class="vh-bp-prompt-bar">
+                    <span class="vh-bp-prompt-bar__tag">USER</span>
                     @if (hasTranscript) {
                     <p class="vh-transcript-text">
                         <span class="vh-transcript-text__final">{{ sttFinalText }}</span>
@@ -475,20 +467,39 @@
                         @if (isBusyInitializing) {
                         Prefetching microphone array and negotiating WebRTC stream…
                         } @else if (sttState === 'listening') {
-                        Channel open. Speak naturally — real-time neural transcription active…
+                        Channel open. Speak naturally or type below…
                         } @else if (sttState === 'error') {
                         {{ sttError?.message || 'Audio link interrupted. Re-engage core to retry.' }}
                         } @else {
-                        Voice Core armed. Tap the central arc reactor to begin speaking.
+                        Voice Core armed. Tap the central orb or type below to start.
                         }
                     </p>
                     }
+                </div>
 
-                    <!-- Live TTS / AI Spoken Reply Slot -->
+                <!-- Spacious Formatted Markdown Blueprint Output -->
+                <div class="vh-transcript-deck__body vh-blueprint-canvas" #blueprintScroll>
                     @if (aiResponseText || isAiSpeaking || isProcessingResponse) {
-                    <div class="vh-ai-reply" [class.vh-ai-reply--live]="isAiSpeaking || isProcessingResponse">
-                        <span class="vh-ai-reply__tag">{{ isAiSpeaking ? 'AI TX LIVE' : (isProcessingResponse ? 'THINKING' : 'AI CORE TX') }}</span>
-                        <p class="vh-ai-reply__text">{{ aiResponseText || (isProcessingResponse ? 'Processing neural response…' : 'Synthesizing neural audio response…') }}</p>
+                    <div class="vh-ai-reply vh-ai-reply--blueprint" [class.vh-ai-reply--live]="isAiSpeaking || isProcessingResponse">
+                        <div class="vh-ai-reply__meta">
+                            <span class="vh-ai-reply__tag">{{ isAiSpeaking ? 'AI TX LIVE' : (isProcessingResponse ? 'SYNTHESIZING' : 'BLUEPRINT TX') }}</span>
+                            <span class="vh-ai-reply__rule" aria-hidden="true"></span>
+                            <span class="vh-ai-reply__fmt">LIVE RENDER</span>
+                        </div>
+
+                        @if (aiResponseText) {
+                        <markdown class="vh-blueprint-md markdown-body" [data]="aiResponseText"></markdown>
+                        @if (isAiSpeaking || isProcessingResponse) {
+                        <span class="vh-plasma-cursor vh-plasma-cursor--bp" aria-hidden="true"></span>
+                        }
+                        } @else {
+                        <p class="vh-ai-reply__text">{{ isProcessingResponse ? 'Processing neural response…' : 'Synthesizing neural audio response…' }}<span class="vh-plasma-cursor" aria-hidden="true"></span></p>
+                        }
+                    </div>
+                    } @else {
+                    <div class="vh-blueprint-empty">
+                        <span class="vh-blueprint-empty__grid-mark" aria-hidden="true">+</span>
+                        <span>LIVE RESPONSE BLUEPRINT READY — SPEAK OR ENTER A PROMPT BELOW</span>
                     </div>
                     }
                 </div>
