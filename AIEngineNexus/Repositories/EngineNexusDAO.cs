@@ -17,7 +17,7 @@ namespace AIEngineNexus.Repositories
             await client.CreateCollectionAsync(collectionName, new Qdrant.Client.Grpc.VectorParams
             {
                 Size = vectorSize,
-                Distance = Qdrant.Client.Grpc.Distance.Cosine
+                Distance = Distance.Cosine
             }, cancellationToken: cancellationToken);
         }
 
