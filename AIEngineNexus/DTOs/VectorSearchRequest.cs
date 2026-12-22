@@ -1,6 +1,6 @@
 ﻿namespace AIEngineNexus.DTOs
 {
-    public class VectorSearchResult
+    public class VectorSearchRequest
     {
         public string CollectionName { get; set; } = string.Empty;
         public float[] Vector { get; set; } = [];
