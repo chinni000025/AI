@@ -11,11 +11,16 @@ namespace AIEngineGatewayCore.Services
         private readonly ServiceAuthenticationOptions _options;
         private readonly RSA _privateKey;
         private readonly SigningCredentials _credentials;
-        public RsaServiceTokenIssuer(ServiceAuthenticationOptions serviceAuthenticationOptions)
+        public RsaServiceTokenIssuer(ServiceAuthenticationOptions options)
         {
-            _options = serviceAuthenticationOptions;
-        }
+            _options = options;
+            _privateKey = RsaPemKeyLoader.LoadPrivateKey(options.PrivateKeyPath);
 
+            _credentials = new SigningCredentials(new RsaSecurityKey(_privateKey)
+            {
+                KeyId = options.KeyId
+            }, SecurityAlgorithms.RsaSha256);
+        }
         public string CreateToken(IEnumerable<string>? scopes = null)
         {
             var now = DateTime.UtcNow;
