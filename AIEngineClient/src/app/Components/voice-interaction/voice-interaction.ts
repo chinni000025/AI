@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Router } from '@angular/router';
+import { MarkdownModule } from 'ngx-markdown';
 import { Subject, takeUntil } from 'rxjs';
 import { ThemeService } from '../../services/theme.service';
 import { SignalRService } from '../../services/signalr-service';
 import { ChatService } from '../../services/chat-service';
 import { TokenService } from '../../services/token-service';
-import { EngineConstants, EngineRoutes, HubConfiguration, HubEndpoints, WebRTC } from '../../services/engine-route-constants';
+import { CatalogProvider, EngineConstants, EngineRoutes, HubConfiguration, HubEndpoints, WebRTC } from '../../services/engine-route-constants';
 import { SttSessionService } from '../../services/STT/stt-session.service';
 import { SttMicrophoneService } from '../../services/STT/stt-microphone.service';
 import { SttWebRtcService } from '../../services/STT/stt-webrtc.service';
@@ -22,12 +23,27 @@ export type VoiceInteractionPhase =
 
 @Component({
     selector: 'app-voice-interaction',
-    imports: [],
+    imports: [MarkdownModule],
     templateUrl: './voice-interaction.html',
     styleUrl: './voice-interaction.css',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class VoiceInteraction implements OnInit, OnDestroy {
+
+    @ViewChild('remoteTtsAudio') private remoteTtsAudioRef?: ElementRef<HTMLAudioElement>;
+    @ViewChild('blueprintScroll') private blueprintScrollRef?: ElementRef<HTMLDivElement>;
+    private selectedModel = '';
+    private selectedProvider = '';
+    private projectId: string | null = null;
+    private turnAbortController: AbortController | null = null;
+    private autoTurnTimerId: any = null;
+    private finishTailTimerId: any = null;
+    private lastSubmittedUtteranceCount = 0;
+    private latestFinalizedUtterances: string[] = [];
+    private remoteAudioStream: MediaStream | null = null;
+    private remoteAudioSource: MediaStreamAudioSourceNode | null = null;
+    private remoteAnalyserNode: AnalyserNode | null = null;
+    private remoteTimeDataBuffer: Uint8Array<ArrayBuffer> | null = null;
     readonly rulerTicks: readonly number[] = Array.from({ length: 30 }, (_, i) => i + 1);
     waveformBars: number[] = Array.from({ length: 28 }, () => 18);
     coreVoiceBars: number[] = [28, 45, 70, 92, 70, 45, 28];
@@ -49,6 +65,7 @@ export class VoiceInteraction implements OnInit, OnDestroy {
     isAiSpeaking = false;
     isProcessingResponse = false;
     aiResponseText = '';
+    typedPrompt = '';
 
     // Live HUD Audio & Telemetry state
     isMuted = false;
@@ -104,9 +121,15 @@ export class VoiceInteraction implements OnInit, OnDestroy {
         const navState = history.state as {
             conversationId?: string | null;
             existingPromptText?: string | null;
+            model?: string | null;
+            provider?: string | null;
+            projectId?: string | null;
         } | null;
         this.returnConversationId = navState?.conversationId ?? null;
         this.existingPromptText = (navState?.existingPromptText ?? '').toString();
+        this.selectedModel = (navState?.model ?? '').toString();
+        this.selectedProvider = (navState?.provider ?? '').toString();
+        this.projectId = navState?.projectId ?? null;
     }
 
     ngOnInit(): void {
@@ -120,9 +143,23 @@ export class VoiceInteraction implements OnInit, OnDestroy {
 
         // Automatically prefetch mic + WebRTC peer connection on entry
         void this.startVoiceSession();
+        if (!this.selectedModel || !this.selectedProvider) {
+            this.chatService.getModels()
+                .pipe(takeUntil(this.destroy$))
+                .subscribe({
+                    next: (catalog: CatalogProvider[]) => {
+                        this.selectedProvider = this.selectedProvider || catalog?.[0]?.name || '';
+                        this.selectedModel = this.selectedModel || catalog?.[0]?.models?.[0]?.value || '';
+                    }
+                });
+        }
     }
 
     ngOnDestroy(): void {
+        this.clearAutoTurnTimer();
+        this.clearFinishTailTimer();
+        this.turnAbortController?.abort();
+        this.turnAbortController = null;
         this.stopVoiceListening();
         this.sttTranscriptStore.reset();
         this.sttSessionService.reset();
@@ -171,6 +208,14 @@ export class VoiceInteraction implements OnInit, OnDestroy {
 
     get hasTranscript(): boolean {
         return !!(this.sttFinalText.trim() || this.sttInterimText.trim());
+    }
+
+    get hasUnsentSpeech(): boolean {
+        const unsentFinals = this.latestFinalizedUtterances
+            .slice(this.lastSubmittedUtteranceCount)
+            .join(' ')
+            .trim();
+        return Boolean(unsentFinals || this.sttInterimText.trim());
     }
 
     get wordCount(): number {
@@ -345,6 +390,14 @@ export class VoiceInteraction implements OnInit, OnDestroy {
 
     stopVoiceListening(): void {
         this.sttOperationId++;
+        this.clearAutoTurnTimer();
+        this.clearFinishTailTimer();
+        this.turnAbortController?.abort();
+        this.turnAbortController = null;
+        this.isAiSpeaking = false;
+        this.isProcessingResponse = false;
+        this.lastSubmittedUtteranceCount = 0;
+        this.latestFinalizedUtterances = [];
         const currentState = this.sttSessionService.snapshot.state;
 
         if (this.activeSttSessionId) {
@@ -404,6 +457,10 @@ export class VoiceInteraction implements OnInit, OnDestroy {
 
     toggleTtsOutput(): void {
         this.isTtsEnabled = !this.isTtsEnabled;
+        const audioEl = this.remoteTtsAudioRef?.nativeElement;
+        if (audioEl) {
+            audioEl.muted = !this.isTtsEnabled;
+        }
         if (!this.isTtsEnabled && this.isAiSpeaking) {
             this.interruptTtsSpeech();
         }
@@ -412,24 +469,40 @@ export class VoiceInteraction implements OnInit, OnDestroy {
 
     toggleAutoContinue(): void {
         this.isAutoContinue = !this.isAutoContinue;
+        if (!this.isAutoContinue) {
+            this.clearAutoTurnTimer();
+        }
         this.cdr.markForCheck();
     }
 
     interruptTtsSpeech(): void {
-        // Future hook: halt active TTS synthesis/playback
+        this.clearAutoTurnTimer();
+        this.clearFinishTailTimer();
+        this.turnAbortController?.abort();
+        this.turnAbortController = null;
+
+        if (this.activeSttSessionId) {
+            this.chatService.interruptVoiceTurn(this.activeSttSessionId).subscribe({ error: () => { } });
+        }
+
         this.isAiSpeaking = false;
         this.isProcessingResponse = false;
+        this.lastSubmittedUtteranceCount = this.latestFinalizedUtterances.length;
         this.cdr.markForCheck();
     }
 
     clearTranscript(): void {
+        this.clearAutoTurnTimer();
         this.clearInterimStream();
         this.targetInterimWords = [];
         this.displayedInterimWords = [];
         this.accumulatedFinalPrefix = '';
+        this.lastSubmittedUtteranceCount = 0;
+        this.latestFinalizedUtterances = [];
         this.sttFinalText = '';
         this.sttInterimText = '';
         this.aiResponseText = '';
+        this.typedPrompt = '';
         this.utteranceCount = 0;
         if (this.activeSttSessionId) {
             this.sttTranscriptStore.startSession(this.activeSttSessionId);
@@ -507,6 +580,13 @@ export class VoiceInteraction implements OnInit, OnDestroy {
                 this.cdr.markForCheck();
             });
 
+        this.sttWebRtcService.remoteStream$
+            .pipe(takeUntil(this.destroy$))
+            .subscribe(remoteStream => {
+                this.attachRemoteTtsStream(remoteStream);
+                this.cdr.markForCheck();
+            });
+
         this.sttWebRtcService.iceCandidate$
             .pipe(takeUntil(this.destroy$))
             .subscribe(candidate => {
@@ -533,6 +613,8 @@ export class VoiceInteraction implements OnInit, OnDestroy {
         this.sttTranscriptStore.state$
             .pipe(takeUntil(this.destroy$))
             .subscribe(state => {
+                const prevCount = this.latestFinalizedUtterances.length;
+                this.latestFinalizedUtterances = state.finalizedUtterances;
                 this.utteranceCount = state.finalizedUtterances.length;
                 const combinedFinal = [this.accumulatedFinalPrefix, ...state.finalizedUtterances]
                     .filter(Boolean)
@@ -542,6 +624,20 @@ export class VoiceInteraction implements OnInit, OnDestroy {
                     this.sttFinalText = combinedFinal;
                 }
                 this.streamInterimLively(state.interimText);
+
+                if (state.interimText.trim()) {
+                    this.clearAutoTurnTimer();
+                } else if (
+                    this.isAutoContinue &&
+                    this.isTtsEnabled &&
+                    !this.isMuted &&
+                    !this.isProcessingResponse &&
+                    !this.isAiSpeaking &&
+                    state.finalizedUtterances.length > Math.max(prevCount, this.lastSubmittedUtteranceCount)
+                ) {
+                    this.scheduleAutoVoiceTurn();
+                }
+
                 this.cdr.markForCheck();
             });
     }
@@ -682,6 +778,7 @@ export class VoiceInteraction implements OnInit, OnDestroy {
         this.analyserNode = analyser;
         this.freqDataBuffer = new Uint8Array(analyser.frequencyBinCount);
         this.timeDataBuffer = new Uint8Array(analyser.fftSize);
+        this.bindRemoteAudioAnalyser();
         this.smoothedBars = Array.from({ length: 28 }, () => 12);
         this.smoothedEnergy = 0;
         this.speakingHangoverUntilMs = 0;
@@ -758,9 +855,17 @@ export class VoiceInteraction implements OnInit, OnDestroy {
                 });
 
                 // Build smooth RX & TX SVG oscilloscope wave paths (width 280, center y=32)
+                const hasRemoteAnalyser = !!(this.isAiSpeaking && this.remoteAnalyserNode && this.remoteTimeDataBuffer);
+                if (hasRemoteAnalyser) {
+                    this.remoteAnalyserNode!.getByteTimeDomainData(this.remoteTimeDataBuffer!);
+                }
+
                 const rxPoints: string[] = [];
                 const txPoints: string[] = [];
                 const sampleStep = Math.max(1, Math.floor(this.timeDataBuffer.length / 28));
+                const remoteStep = hasRemoteAnalyser
+                    ? Math.max(1, Math.floor(this.remoteTimeDataBuffer!.length / 28))
+                    : 1;
                 for (let p = 0; p <= 28; p++) {
                     const x = p * 10;
                     const idx = Math.min(this.timeDataBuffer.length - 1, p * sampleStep);
@@ -769,9 +874,15 @@ export class VoiceInteraction implements OnInit, OnDestroy {
                     const rxY = (32 + gatedAmp).toFixed(1);
                     rxPoints.push(`${p === 0 ? 'M' : 'L'} ${x} ${rxY}`);
 
-                    const ttsAmp = this.isAiSpeaking
-                        ? Math.sin(this.ttsWavePhase + p * 0.55) * 20
-                        : Math.sin(this.ttsWavePhase * 0.5 + p * 0.35) * 3.5;
+                    let ttsAmp: number;
+                    if (hasRemoteAnalyser) {
+                        const rIdx = Math.min(this.remoteTimeDataBuffer!.length - 1, p * remoteStep);
+                        ttsAmp = ((this.remoteTimeDataBuffer![rIdx] - 128) / 128) * 26;
+                    } else {
+                        ttsAmp = this.isAiSpeaking
+                            ? Math.sin(this.ttsWavePhase + p * 0.55) * 14
+                            : Math.sin(this.ttsWavePhase * 0.5 + p * 0.35) * 3.5;
+                    }
                     const txY = (32 + ttsAmp).toFixed(1);
                     txPoints.push(`${p === 0 ? 'M' : 'L'} ${x} ${txY}`);
                 }
@@ -808,11 +919,240 @@ export class VoiceInteraction implements OnInit, OnDestroy {
         });
     }
 
+    private attachRemoteTtsStream(stream: MediaStream | null): void {
+        this.remoteAudioStream = stream;
+        const audioEl = this.remoteTtsAudioRef?.nativeElement;
+        if (audioEl) {
+            audioEl.srcObject = stream;
+            audioEl.muted = !this.isTtsEnabled;
+            if (stream) {
+                void audioEl.play().catch(() => { });
+            }
+        }
+        this.bindRemoteAudioAnalyser();
+    }
+
+    private bindRemoteAudioAnalyser(): void {
+        if (this.remoteAudioSource) {
+            try { this.remoteAudioSource.disconnect(); } catch { }
+            this.remoteAudioSource = null;
+        }
+        this.remoteAnalyserNode = null;
+        this.remoteTimeDataBuffer = null;
+
+        if (!this.audioContext || !this.remoteAudioStream || this.remoteAudioStream.getAudioTracks().length === 0) {
+            return;
+        }
+
+        const remoteSrc = this.audioContext.createMediaStreamSource(this.remoteAudioStream);
+        const remoteAnalyser = this.audioContext.createAnalyser();
+        remoteAnalyser.fftSize = 256;
+        remoteAnalyser.smoothingTimeConstant = 0.78;
+        // Do NOT connect remoteSrc to destination; <audio #remoteTtsAudio> handles speaker output.
+        remoteSrc.connect(remoteAnalyser);
+
+        this.remoteAudioSource = remoteSrc;
+        this.remoteAnalyserNode = remoteAnalyser;
+        this.remoteTimeDataBuffer = new Uint8Array(remoteAnalyser.fftSize);
+    }
+
+    private scheduleAutoVoiceTurn(): void {
+        this.clearAutoTurnTimer();
+        this.autoTurnTimerId = setTimeout(() => {
+            this.autoTurnTimerId = null;
+            if (!this.isAutoContinue || this.isMuted || this.isProcessingResponse || this.isAiSpeaking) {
+                return;
+            }
+            const prompt = this.consumeUnsentTurnText();
+            if (prompt) {
+                void this.executeVoiceTurn(prompt);
+            }
+        }, 1100);
+    }
+
+    get canSendTypedPrompt(): boolean {
+        return Boolean(this.typedPrompt.trim()) && !this.isBusyInitializing;
+    }
+
+    onTypedPromptInput(event: Event): void {
+        const input = event.target as HTMLInputElement | null;
+        this.typedPrompt = input?.value ?? '';
+        this.cdr.markForCheck();
+    }
+
+    onTypedPromptKeydown(event: KeyboardEvent): void {
+        if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            this.sendTypedPrompt();
+        }
+    }
+
+    sendTypedPrompt(): void {
+        const prompt = this.typedPrompt.trim();
+        if (!prompt) {
+            return;
+        }
+        if (!this.activeSttSessionId) {
+            this.sttError = {
+                code: 'WEBRTC_NOT_READY',
+                message: 'Audio link is still connecting — wait a moment and try again.',
+                recoverable: true
+            };
+            this.cdr.markForCheck();
+            return;
+        }
+
+        this.clearAutoTurnTimer();
+        this.clearInterimStream();
+        this.typedPrompt = '';
+        this.sttInterimText = '';
+        this.accumulatedFinalPrefix = prompt;
+        this.sttFinalText = prompt;
+        this.lastSubmittedUtteranceCount = this.latestFinalizedUtterances.length;
+        this.sttError = null;
+        this.cdr.markForCheck();
+        void this.executeVoiceTurn(prompt);
+    }
+
+    sendManualVoiceTurn(): void {
+        this.clearAutoTurnTimer();
+        if (this.isProcessingResponse || this.isAiSpeaking) {
+            return;
+        }
+        const prompt = this.consumeUnsentTurnText();
+        if (prompt) {
+            void this.executeVoiceTurn(prompt);
+        }
+    }
+
+    private consumeUnsentTurnText(): string {
+        const unsentFinals = this.latestFinalizedUtterances
+            .slice(this.lastSubmittedUtteranceCount)
+            .join(' ')
+            .trim();
+        const text = [unsentFinals, this.sttInterimText.trim()].filter(Boolean).join(' ').trim();
+        if (!text) return '';
+
+        this.lastSubmittedUtteranceCount = this.latestFinalizedUtterances.length;
+        this.sttInterimText = '';
+        this.clearInterimStream();
+        return text;
+    }
+
+    private async executeVoiceTurn(promptText: string): Promise<void> {
+        if (!this.activeSttSessionId || !this.selectedModel || !this.selectedProvider) {
+            return;
+        }
+
+        this.clearFinishTailTimer();
+        this.turnAbortController?.abort();
+        this.turnAbortController = new AbortController();
+
+        this.isProcessingResponse = true;
+        this.isAiSpeaking = false;
+        this.aiResponseText = '';
+        this.cdr.markForCheck();
+
+        const audioEl = this.remoteTtsAudioRef?.nativeElement;
+        if (audioEl) {
+            audioEl.muted = !this.isTtsEnabled;
+            void audioEl.play().catch(() => { });
+        }
+
+        this.chatService.sendVoiceTurn({
+            sessionId: this.activeSttSessionId,
+            conversationId: this.returnConversationId,
+            projectId: this.projectId,
+            prompt: promptText,
+            model: this.selectedModel,
+            provider: this.selectedProvider,
+            voiceId: 'af_heart'
+        }, this.turnAbortController.signal)
+            .pipe(takeUntil(this.destroy$))
+            .subscribe({
+                next: event => {
+                    if (event.type === 'metadata' && event.data?.conversationId) {
+                        this.returnConversationId = event.data.conversationId;
+                    } else if (event.type === 'tts') {
+                        if (event.data.status === 'speaking') {
+                            this.isProcessingResponse = false;
+                            this.isAiSpeaking = true;
+                        } else if (event.data.status === 'completed' || event.data.status === 'interrupted') {
+                            this.finishAiSpeakingAfterTailBuffer();
+                        }
+                    } else if (event.type === 'message') {
+                        const chunk = event.data?.content ?? '';
+                        if (chunk) {
+                            this.aiResponseText += chunk;
+                            this.scrollBlueprintToBottom();
+                        }
+                    } else if (event.type === 'complete') {
+                        this.finishAiSpeakingAfterTailBuffer();
+                    }
+                    this.cdr.markForCheck();
+                },
+                error: err => {
+                    this.isProcessingResponse = false;
+                    this.isAiSpeaking = false;
+                    this.turnAbortController = null;
+                    this.sttError = {
+                        code: 'VOICE_TURN_FAILED',
+                        message: err?.message || 'AI voice turn failed.',
+                        recoverable: true
+                    };
+                    this.cdr.markForCheck();
+                }
+            });
+    }
+
+    private scrollBlueprintToBottom(): void {
+        queueMicrotask(() => {
+            const el = this.blueprintScrollRef?.nativeElement;
+            if (!el) return;
+            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (distanceFromBottom < 120) {
+                el.scrollTop = el.scrollHeight;
+            }
+        });
+    }
+
+    private finishAiSpeakingAfterTailBuffer(): void {
+        this.isProcessingResponse = false;
+        this.clearFinishTailTimer();
+        this.finishTailTimerId = setTimeout(() => {
+            this.finishTailTimerId = null;
+            this.isAiSpeaking = false;
+            this.turnAbortController = null;
+            this.lastSubmittedUtteranceCount = this.latestFinalizedUtterances.length;
+            this.cdr.markForCheck();
+        }, 250);
+    }
+
+    private clearAutoTurnTimer(): void {
+        if (this.autoTurnTimerId) {
+            clearTimeout(this.autoTurnTimerId);
+            this.autoTurnTimerId = null;
+        }
+    }
+
+    private clearFinishTailTimer(): void {
+        if (this.finishTailTimerId) {
+            clearTimeout(this.finishTailTimerId);
+            this.finishTailTimerId = null;
+        }
+    }
+
     private teardownAudioAnalyser(): void {
         if (this.animationFrameId !== null) {
             cancelAnimationFrame(this.animationFrameId);
             this.animationFrameId = null;
         }
+        if (this.remoteAudioSource) {
+            try { this.remoteAudioSource.disconnect(); } catch { }
+            this.remoteAudioSource = null;
+        }
+        this.remoteAnalyserNode = null;
+        this.remoteTimeDataBuffer = null;
         if (this.audioContext) {
             void this.audioContext.close().catch(() => { });
             this.audioContext = null;

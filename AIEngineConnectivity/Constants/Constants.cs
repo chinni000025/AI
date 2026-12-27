@@ -270,7 +270,8 @@ namespace AIEngineConnectivity.Constants
     public enum EngineFileType
     {
         File = 0,
-        Folder = 1
+        Folder = 1,
+        RAGFile = 2,
     }
 
     public enum UploadStatus

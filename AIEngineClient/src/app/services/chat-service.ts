@@ -157,6 +157,8 @@ export class ChatService {
                                 observer.next({ type: 'metadata', data: parsed });
                             } else if (eventName === 'message') {
                                 observer.next({ type: 'message', data: parsed });
+                            } else if (eventName === 'tts') {
+                                observer.next({ type: 'tts', data: parsed });
                             } else if (eventName === 'complete') {
                                 observer.next({ type: 'complete' });
                             } else if (eventName === 'error') {
@@ -251,5 +253,21 @@ export class ChatService {
 
     stopSttBackendSession(sessionId: string) {
         return this.http.post<any>(`${EngineControllers.SttController}/stop`, { sessionId });
+    }
+
+    sendVoiceTurn(payload: {
+        sessionId: string;
+        conversationId?: string | null;
+        projectId?: string | null;
+        prompt: string;
+        model: string;
+        provider: string;
+        voiceId?: string | null;
+    }, signal?: AbortSignal): Observable<ChatStreamEvent> {
+        return this.streamSse(`${EngineControllers.EngineAudioController}/turn`, payload, signal);
+    }
+
+    interruptVoiceTurn(sessionId: string) {
+        return this.http.post<any>(`${EngineControllers.EngineAudioController}/interrupt`, { sessionId });
     }
 }

@@ -1,15 +1,107 @@
 using AIEngineConnectivity.SpeechRecognition;
+using AIEngineGateway.WebRtc;
 using SIPSorcery.Net;
 using System.Collections.Concurrent;
-
 namespace AIEngineGateway.SpeechRecognition;
 
-public record ActiveSttContext(
-    Guid SessionId,
-    string ConnectionId,
-    IStreamingSttSession Session,
-    RTCPeerConnection PeerConnection,
-    CancellationTokenSource Cts);
+public sealed class ActiveSttContext : IAsyncDisposable
+{
+    public Guid SessionId { get; }
+    public string ConnectionId { get; }
+    public string? UserId { get; }
+    public IStreamingSttSession Session { get; }
+    public RTCPeerConnection PeerConnection { get; }
+    public WebRtcTtsAudioSender TtsSender { get; }
+    public CancellationTokenSource Cts { get; }
+    private readonly SemaphoreSlim _turnLock = new(1, 1);
+    private CancellationTokenSource? _activeTurnCts;
+    private readonly object _turnSync = new();
+
+    public ActiveSttContext(Guid sessionId, string connectionId, string? userId,
+        IStreamingSttSession session, RTCPeerConnection peerConnection,
+        WebRtcTtsAudioSender ttsSender, CancellationTokenSource cts)
+    {
+        SessionId = sessionId;
+        ConnectionId = connectionId;
+        UserId = userId;
+        Session = session;
+        PeerConnection = peerConnection;
+        TtsSender = ttsSender;
+        Cts = cts;
+    }
+
+    public async Task<TurnLease> BeginTurnAsync(CancellationToken httpRequestCt)
+    {
+        InterruptActiveTurn();
+
+        await _turnLock.WaitAsync(httpRequestCt);
+        try
+        {
+            var linked = CancellationTokenSource.CreateLinkedTokenSource(Cts.Token, httpRequestCt);
+            lock (_turnSync)
+            {
+                _activeTurnCts?.Dispose();
+                _activeTurnCts = linked;
+            }
+            return new TurnLease(this, linked);
+        }
+        catch
+        {
+            _turnLock.Release();
+            throw;
+        }
+    }
+
+    public void InterruptActiveTurn()
+    {
+        lock (_turnSync)
+        {
+            try { _activeTurnCts?.Cancel(); } catch { }
+        }
+    }
+
+    private void EndTurn(CancellationTokenSource turnCts)
+    {
+        lock (_turnSync)
+        {
+            if (ReferenceEquals(_activeTurnCts, turnCts))
+            {
+                _activeTurnCts = null;
+            }
+        }
+        turnCts.Dispose();
+        _turnLock.Release();
+    }
+
+    public sealed class TurnLease : IDisposable
+    {
+        private readonly ActiveSttContext _owner;
+        private readonly CancellationTokenSource _turnCts;
+        private int _disposed;
+
+        internal TurnLease(ActiveSttContext owner, CancellationTokenSource turnCts)
+        {
+            _owner = owner;
+            _turnCts = turnCts;
+        }
+
+        public CancellationToken Token => _turnCts.Token;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                _owner.EndTurn(_turnCts);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        InterruptActiveTurn();
+        await TtsSender.DisposeAsync();
+    }
+}
 
 public sealed class SttSessionRegistry
 {
@@ -29,22 +121,18 @@ public sealed class SttSessionRegistry
     {
         if (_activeSessions.TryRemove(sessionId, out var context))
         {
-            // 1. Stop new incoming RTP audio (Real Time Transport Protocol).
+            context.InterruptActiveTurn();
             context.PeerConnection.Close("Session closed by user or timeout");
 
-            // 2. Flush tail audio and emit any remaining final transcript before stopping the pump
             try
             {
                 await context.Session.CompleteInputAsync();
                 await Task.Delay(150);
             }
-            catch
-            {
-                // Ensure cleanup still proceeds even if client already disconnected
-            }
+            catch { }
 
-            // 3. Cancel background tasks and release native resources
             context.Cts.Cancel();
+            await context.DisposeAsync();
             await context.Session.DisposeAsync();
             context.Cts.Dispose();
             return true;

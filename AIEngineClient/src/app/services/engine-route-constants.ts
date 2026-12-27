@@ -16,6 +16,7 @@ export class EngineControllers {
     public static readonly EncryptionController = "Encryption";
     public static readonly EngineDriveController = "EngineDrive";
     public static readonly SttController = "Stt";
+    public static readonly EngineAudioController = "EngineAudio";
 }
 
 export class EngineRoutes {
@@ -214,7 +215,13 @@ export interface ChatStreamMessageChunk {
     content: string;
 }
 
+export interface VoiceTtsStatusEvent {
+    turnId: string;
+    status: 'synthesizing' | 'speaking' | 'completed' | 'interrupted';
+}
+
 export type ChatStreamEvent =
     | { type: 'metadata'; data: ChatStreamMetadata }
     | { type: 'message'; data: ChatStreamMessageChunk }
+    | { type: 'tts'; data: VoiceTtsStatusEvent }
     | { type: 'complete' };

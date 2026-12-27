@@ -1,6 +1,6 @@
-﻿using AIEngineConnectivity.Synthesis;
+using AIEngineConnectivity.Synthesis;
+using Concentus;
 using Concentus.Enums;
-using Concentus.Structs;
 using SIPSorcery.Net;
 using System.Diagnostics;
 #nullable disable
@@ -12,22 +12,30 @@ namespace AIEngineGateway.WebRtc
         private const int FrameSamples = 960;
         private const int MaxOpusPacketBytes = 1276;
         private readonly RTCPeerConnection _peerConnection;
-        private readonly OpusEncoder _encoder;
+        private readonly IOpusEncoder _encoder;
+        private readonly ILogger _logger;
         private readonly SemaphoreSlim _sendLock = new(1, 1);
         private readonly TaskCompletionSource<bool> _connectedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile bool _disposed;
-        public WebRtcTtsAudioSender(RTCPeerConnection rTCPeerConnection)
+        public WebRtcTtsAudioSender(RTCPeerConnection rTCPeerConnection, ILogger logger = null)
         {
             _peerConnection = rTCPeerConnection;
-            _encoder = new OpusEncoder(SampleRate, 1, OpusApplication.OPUS_APPLICATION_VOIP)
-            {
-                Bitrate = 32_000,
-                Complexity = 5,
-                UseInbandFEC = true,
-                PacketLossPercent = 5,
-                UseVBR = true
-            };
+            _logger = logger;
+            _encoder = OpusCodecFactory.CreateEncoder(SampleRate, 1, OpusApplication.OPUS_APPLICATION_VOIP);
+            _encoder.Bitrate = 32_000;
+            _encoder.Complexity = 5;
+            _encoder.UseInbandFEC = true;
+            _encoder.PacketLossPercent = 5;
+            _encoder.UseVBR = true;
             _peerConnection.onconnectionstatechange += OnConnectionStateChanged;
+            if (_peerConnection.connectionState == RTCPeerConnectionState.connected)
+            {
+                _connectedTcs.TrySetResult(true);
+            }
+            else if (_peerConnection.connectionState is RTCPeerConnectionState.closed or RTCPeerConnectionState.failed)
+            {
+                _connectedTcs.TrySetResult(false);
+            }
         }
 
         private void OnConnectionStateChanged(RTCPeerConnectionState state)
@@ -51,11 +59,38 @@ namespace AIEngineGateway.WebRtc
             {
                 using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(5));
-                bool ready = await _connectedTcs.Task.WaitAsync(handshakeTimeout.Token);
-                if (!ready) return;
+                try
+                {
+                    bool ready = await _connectedTcs.Task.WaitAsync(handshakeTimeout.Token);
+                    if (!ready)
+                    {
+                        _logger?.LogWarning("WebRTC TTS send skipped: peer connection closed or failed before connecting (state={State}).",
+                            _peerConnection.connectionState);
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger?.LogWarning("WebRTC TTS send skipped: timed out waiting for peer connection to connect (state={State}).",
+                        _peerConnection.connectionState);
+                    return;
+                }
             }
 
+            if (IsTransportClosed())
+            {
+                _logger?.LogWarning("WebRTC TTS send skipped: audio transport is closed (peerClosed={PeerClosed}, hasAudioStream={HasStream}, streamClosed={StreamClosed}).",
+                    _peerConnection.IsClosed, _peerConnection.AudioStream is not null, _peerConnection.AudioStream?.IsClosed);
+                return;
+            }
+
+            var formatLabel = _peerConnection.AudioStream?.NegotiatedFormat.ToString() ?? "none";
+            _logger?.LogInformation("WebRTC TTS send started (state={State}, format={Format}).",
+                _peerConnection.connectionState, formatLabel);
+
             await _sendLock.WaitAsync(cancellationToken);
+            long totalFramesSent = 0;
+            long totalBytesSent = 0;
             try
             {
                 _encoder.ResetState();
@@ -70,7 +105,10 @@ namespace AIEngineGateway.WebRtc
                 await foreach (var chunk in audioChunks.WithCancellation(cancellationToken))
                 {
                     if (IsTransportClosed())
+                    {
+                        _logger?.LogWarning("WebRTC TTS send aborted mid-stream: transport closed after {Frames} frames.", totalFramesSent);
                         return;
+                    }
 
                     if (chunk.Samples.IsEmpty)
                         continue;
@@ -89,11 +127,16 @@ namespace AIEngineGateway.WebRtc
 
                         if (buffered == FrameSamples)
                         {
-                            await PaceAndSendFrameAsync(
+                            int sentBytes = await PaceAndSendFrameAsync(
                                 frameBuffer, opusScratch, startTimestamp, sentFrames,
                                 reanchorIfBehind: ticks => startTimestamp = ticks,
                                 resetFrameCounter: () => sentFrames = 0,
                                 cancellationToken);
+                            if (sentBytes > 0)
+                            {
+                                totalFramesSent++;
+                                totalBytesSent += sentBytes;
+                            }
 
                             sentFrames++;
                             buffered = 0;
@@ -105,11 +148,16 @@ namespace AIEngineGateway.WebRtc
                 if (buffered > 0 && !IsTransportClosed())
                 {
                     Array.Clear(frameBuffer, buffered, FrameSamples - buffered);
-                    await PaceAndSendFrameAsync(
+                    int sentBytes = await PaceAndSendFrameAsync(
                         frameBuffer, opusScratch, startTimestamp, sentFrames,
                         reanchorIfBehind: ticks => startTimestamp = ticks,
                         resetFrameCounter: () => sentFrames = 0,
                         cancellationToken);
+                    if (sentBytes > 0)
+                    {
+                        totalFramesSent++;
+                        totalBytesSent += sentBytes;
+                    }
                     sentFrames++;
                 }
 
@@ -119,17 +167,24 @@ namespace AIEngineGateway.WebRtc
                     Array.Clear(frameBuffer);
                     for (int i = 0; i < 2; i++)
                     {
-                        await PaceAndSendFrameAsync(
+                        int sentBytes = await PaceAndSendFrameAsync(
                             frameBuffer, opusScratch, startTimestamp, sentFrames,
                             reanchorIfBehind: ticks => startTimestamp = ticks,
                             resetFrameCounter: () => sentFrames = 0,
                             cancellationToken);
+                        if (sentBytes > 0)
+                        {
+                            totalFramesSent++;
+                            totalBytesSent += sentBytes;
+                        }
                         sentFrames++;
                     }
                 }
+                _logger?.LogInformation("WebRTC TTS send completed: {Frames} Opus frames ({Bytes} bytes).", totalFramesSent, totalBytesSent);
             }
             catch (OperationCanceledException)
             {
+                _logger?.LogInformation("WebRTC TTS send canceled after {Frames} Opus frames ({Bytes} bytes).", totalFramesSent, totalBytesSent);
                 SendSilenceOnInterrupt();
                 throw;
             }
@@ -140,11 +195,12 @@ namespace AIEngineGateway.WebRtc
             }
         }
 
-        private async Task PaceAndSendFrameAsync(float[] frameBuffer, byte[] opusScratch,
+        private async Task<int> PaceAndSendFrameAsync(float[] frameBuffer, byte[] opusScratch,
             long startTimestamp, long sentFrames, Action<long> reanchorIfBehind, Action resetFrameCounter,
             CancellationToken cancellationToken)
         {
-            double targetElapsedMs = sentFrames * 20.0;
+            // Send first 2 frames (40ms) immediately as a small NetEQ jitter-buffer prefill
+            double targetElapsedMs = sentFrames < 2 ? 0 : (sentFrames - 1) * 20.0;
             double actualElapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
             double deltaMs = targetElapsedMs - actualElapsedMs;
 
@@ -156,20 +212,22 @@ namespace AIEngineGateway.WebRtc
                 deltaMs = 0;
             }
 
-            if (deltaMs >= 4.0)
+            if (deltaMs >= 14.0)
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(deltaMs), cancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1.0, deltaMs - 2.0)), cancellationToken);
             }
 
             if (IsTransportClosed() || cancellationToken.IsCancellationRequested)
-                return;
+                return 0;
 
             int encodedLength = _encoder.Encode(frameBuffer, FrameSamples, opusScratch, opusScratch.Length);
             if (encodedLength > 0)
             {
                 var packet = opusScratch.AsSpan(0, encodedLength).ToArray();
                 _peerConnection.SendAudio(FrameSamples, packet);
+                return encodedLength;
             }
+            return 0;
         }
 
         private void SendSilenceOnInterrupt()
@@ -202,7 +260,6 @@ namespace AIEngineGateway.WebRtc
                 _disposed = true;
                 _peerConnection.onconnectionstatechange -= OnConnectionStateChanged;
                 _connectedTcs.TrySetResult(false);
-                _sendLock.Dispose();
             }
             return ValueTask.CompletedTask;
         }
