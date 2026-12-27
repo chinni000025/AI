@@ -1,3 +1,4 @@
+using AIEngineConnectivity.ServiceAuthentication;
 using AIEngineConnectivity.Services;
 using AIEngineCore.Extensions;
 using AIEngineGateway.Extensions;
@@ -39,6 +40,7 @@ namespace AIEngineBridge
             service.AddAIEngineRedis(config);
             service.AddSignalRForEngine(config);
             service.AddEngineOutputCache(config);
+            service.AddServiceAuthentication(config, ServiceAuthenticationDefaults.NexusScheme); // Gateway Needs Nexus Public Key.
             return service;
         }
 
