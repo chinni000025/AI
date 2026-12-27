@@ -2,9 +2,9 @@ name: Build AI Engine
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "SToSCommunication" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "SToSCommunication" ]
 
 jobs:
   build:
