@@ -11,20 +11,26 @@ namespace AIEngineConnectivity.Services
 
         private static RSA Load(string path, bool privateKey)
         {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new InvalidOperationException("RSA key path is empty.");
+
+            var resolvedPath = Path.IsPathRooted(path) || File.Exists(path) ? path
+                                : Path.Combine(AppContext.BaseDirectory, path);
+
             var rsa = RSA.Create();
             try
             {
-                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-                    throw new FileNotFoundException("RSA key file was not found.", path);
+                if (!File.Exists(resolvedPath))
+                    throw new FileNotFoundException("RSA key file was not found.", resolvedPath);
 
-                rsa.ImportFromPem(File.ReadAllText(path));
+                rsa.ImportFromPem(File.ReadAllText(resolvedPath));
                 return rsa;
             }
-            catch
+            catch (Exception ex)
             {
                 rsa.Dispose();
                 var type = privateKey ? "private" : "public";
-                throw new InvalidOperationException($"The RSA {type} key at '{path}' is missing or invalid.");
+                throw new InvalidOperationException($"The RSA {type} key at '{resolvedPath}' is missing or invalid.", ex);
             }
         }
     }

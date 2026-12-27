@@ -1,4 +1,5 @@
-﻿using AIEngineConnectivity.Services;
+using AIEngineConnectivity.Services;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -11,14 +12,14 @@ namespace AIEngineGatewayCore.Services
         private readonly ServiceAuthenticationOptions _options;
         private readonly RSA _privateKey;
         private readonly SigningCredentials _credentials;
-        public RsaServiceTokenIssuer(ServiceAuthenticationOptions options)
+        public RsaServiceTokenIssuer(IOptions<ServiceAuthenticationOptions> options)
         {
-            _options = options;
-            _privateKey = RsaPemKeyLoader.LoadPrivateKey(options.PrivateKeyPath);
+            _options = options.Value;
+            _privateKey = RsaPemKeyLoader.LoadPrivateKey(_options.PrivateKeyPath);
 
             _credentials = new SigningCredentials(new RsaSecurityKey(_privateKey)
             {
-                KeyId = options.KeyId
+                KeyId = _options.KeyId
             }, SecurityAlgorithms.RsaSha256);
         }
         public string CreateToken(IEnumerable<string>? scopes = null)

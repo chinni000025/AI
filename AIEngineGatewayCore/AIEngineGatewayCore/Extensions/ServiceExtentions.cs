@@ -124,7 +124,7 @@ namespace AIEngineGateway.Extensions
             services.AddScoped<IEngineRecycleBinService, EngineRecycleBinService>();
             services.AddKeyedScoped<IRecycleItemHandler, ConversationRecycleHandler>(RecycleItem.conversation);
             services.AddKeyedScoped<IRecycleItemHandler, EngineFileRecycleHandler>(RecycleItem.EngineFile);
-            services.AddScoped<IServiceTokenIssuer, RsaServiceTokenIssuer>();
+            services.AddSingleton<IServiceTokenIssuer, RsaServiceTokenIssuer>();
         }
 
         public static void EngineConfiguration(IServiceCollection services, IConfiguration config)
