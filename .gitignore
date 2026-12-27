@@ -57,3 +57,4 @@ AIEngineGateway/wwwroot/
 # installer output folders
 windows-installer/
 linux-installer/
+secrets/
