@@ -1,6 +1,6 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 
-namespace AIEngineGatewayCore.Services
+namespace AIEngineConnectivity.Services
 {
     public static class RsaPemKeyLoader
     {
