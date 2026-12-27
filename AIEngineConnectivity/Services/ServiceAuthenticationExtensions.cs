@@ -25,10 +25,7 @@ public static class ServiceAuthenticationExtensions
             {
                 ValidateIssuerSigningKey = true,
 
-                IssuerSigningKey = new RsaSecurityKey(peerKey)
-                {
-                    KeyId = options.KeyId
-                },
+                IssuerSigningKey = new RsaSecurityKey(peerKey),
 
                 ValidateIssuer = true,
                 ValidIssuer = options.Audience,
