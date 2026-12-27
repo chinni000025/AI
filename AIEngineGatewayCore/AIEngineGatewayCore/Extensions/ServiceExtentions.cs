@@ -14,6 +14,7 @@ using AIEngineGateway.EngineInfrastructure.UserRateLimiter;
 using AIEngineGateway.Helpers;
 using AIEngineGateway.Repositories;
 using AIEngineGateway.Services;
+using AIEngineGatewayCore.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -123,6 +124,7 @@ namespace AIEngineGateway.Extensions
             services.AddScoped<IEngineRecycleBinService, EngineRecycleBinService>();
             services.AddKeyedScoped<IRecycleItemHandler, ConversationRecycleHandler>(RecycleItem.conversation);
             services.AddKeyedScoped<IRecycleItemHandler, EngineFileRecycleHandler>(RecycleItem.EngineFile);
+            services.AddScoped<IServiceTokenIssuer, RsaServiceTokenIssuer>();
         }
 
         public static void EngineConfiguration(IServiceCollection services, IConfiguration config)
@@ -139,6 +141,7 @@ namespace AIEngineGateway.Extensions
             services.Configure<UserRateLimiterOptions>(config.GetSection("UserRateLimiter"));
             services.Configure<ServerRateLimiterOptions>(config.GetSection("ServerRateLimiter"));
             services.Configure<EngineUploadFileTTL>(config.GetSection("EngineUploadFileTTL"));
+            services.Configure<ServiceAuthenticationOptions>(config.GetSection(ServiceAuthenticationOptions.SectionName));
 
             var redisEnabled = config.GetValue<bool>("Redis:Enable", true);
             if (!redisEnabled)
@@ -256,7 +259,6 @@ namespace AIEngineGateway.Extensions
             {
                 o.RejectionStatusCode = 429; //To Many Requests.
 
-
                 o.AddPolicy(UploadChunk, ctx =>
                 {
                     var userId = ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -268,7 +270,6 @@ namespace AIEngineGateway.Extensions
                         QueueLimit = 8,
                         QueueProcessingOrder = QueueProcessingOrder.NewestFirst
                     });
-
                 });
 
                 o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
