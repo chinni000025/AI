@@ -15,20 +15,20 @@ Caller creates a short-lived JWT
   -> receiver accepts or rejects the operation
 ```
 
-## Current Status
+## Current Repository Status (checked 2026-12-30)
 
 Implemented:
 
 - Independent Gateway and Nexus RSA key pairs.
 - Separate service JWT schemes from user HMAC authentication.
-- RS256, issuer, audience, subject, `kid`, expiry, and scope validation.
-- Explicit ping policies.
+- RS256, issuer, audience, subject, `kid`, expiry, and non-empty scope validation.
+- Explicit ping policies for the two ping endpoints.
 - Startup RSA key loading.
 - Gateway and Nexus ping controllers.
 - Local/deployed PEM path handling.
 - Gateway and Nexus builds passing.
 
-Remaining:
+Not implemented yet in the repository:
 
 1. Attach JWTs to real outgoing HTTP calls.
 2. Use internal HTTPS.
@@ -38,6 +38,8 @@ Remaining:
 6. Add endpoint-specific scopes to every internal API.
 7. Add multi-key rotation.
 8. Run valid and invalid token integration tests.
+
+This distinction matters for a demo: the RSA authentication foundation and protected ping endpoints exist. The complete production network and transport design in this guide is still a plan until the remaining changes are applied and tested. A successful build alone does not prove secure communication end to end.
 
 ## 1. Authentication and Authorization
 
@@ -135,43 +137,56 @@ Use `IHttpClientFactory`, never raw `new HttpClient()` for internal calls.
 Gateway-to-Nexus registration:
 
 ```csharp
-services.AddTransient<GatewayToNexusTokenHandler>();
-
 services.AddHttpClient("NexusInternal", client =>
 {
     client.BaseAddress = new Uri(
         config["Nexus:InternalBaseUrl"]!);
     client.Timeout = TimeSpan.FromSeconds(5);
 })
-.AddHttpMessageHandler<GatewayToNexusTokenHandler>();
+.AddHttpMessageHandler(sp => new ServiceTokenDelegatingHandler(
+    sp.GetRequiredService<IServiceTokenIssuer>(),
+    ServiceAuthenticationDefaults.NexusAuthPingScope));
 ```
 
-The Gateway handler must call:
+Use that client for the Nexus ping endpoint. Register a separate client for dispatch so the token carries only the permission required for that operation:
 
 ```csharp
-var token = _issuer.CreateToken(
-    [ServiceAuthenticationDefaults.NexusDispatchScope]);
+services.AddHttpClient("NexusJobs", client =>
+{
+    client.BaseAddress = new Uri(config["Nexus:InternalBaseUrl"]!);
+    client.Timeout = TimeSpan.FromSeconds(5);
+})
+.AddHttpMessageHandler(sp => new ServiceTokenDelegatingHandler(
+    sp.GetRequiredService<IServiceTokenIssuer>(),
+    ServiceAuthenticationDefaults.NexusDispatchScope));
 ```
 
 Nexus-to-Gateway registration is equivalent:
 
 ```csharp
-builder.Services.AddTransient<NexusToGatewayTokenHandler>();
-
 builder.Services.AddHttpClient("GatewayInternal", client =>
 {
     client.BaseAddress = new Uri(
         builder.Configuration["Gateway:InternalBaseUrl"]!);
     client.Timeout = TimeSpan.FromSeconds(5);
 })
-.AddHttpMessageHandler<NexusToGatewayTokenHandler>();
+.AddHttpMessageHandler(sp => new ServiceTokenDelegatingHandler(
+    sp.GetRequiredService<IServiceTokenIssuer>(),
+    ServiceAuthenticationDefaults.GatewayAuthPingScope));
 ```
 
-The Nexus handler must call:
+Use this client for the Gateway ping endpoint. Register a separate callback client with the callback scope:
 
 ```csharp
-var token = _issuer.CreateToken(
-    [ServiceAuthenticationDefaults.GatewayAuthPingScope]);
+builder.Services.AddHttpClient("GatewayCallbacks", client =>
+{
+    client.BaseAddress = new Uri(
+        builder.Configuration["Gateway:InternalBaseUrl"]!);
+    client.Timeout = TimeSpan.FromSeconds(5);
+})
+.AddHttpMessageHandler(sp => new ServiceTokenDelegatingHandler(
+    sp.GetRequiredService<IServiceTokenIssuer>(),
+    ServiceAuthenticationDefaults.GatewayCallbackScope));
 ```
 
 ## 4. Internal URLs
@@ -204,13 +219,14 @@ JWT proves application identity. HTTPS encrypts the transport. Configure a priva
     "InternalHttps": {
       "Url": "https://+:8081",
       "Certificate": {
-        "Path": "/run/secrets/service-server.pfx",
-        "Password": "${SERVICE_CERT_PASSWORD}"
+        "Path": "/run/secrets/service-server.pfx"
       }
     }
   }
 }
 ```
+
+The `${SERVICE_CERT_PASSWORD}` style interpolation is not automatically expanded inside ordinary .NET JSON configuration. Provide the password with the environment configuration key `Kestrel__Endpoints__InternalHttps__Certificate__Password` or a secret provider. The peer certificate must chain to a CA trusted by the caller, and its SAN must match the DNS name in the URL.
 
 Gateway and Nexus need separate certificates. Use a private CA or internal certificate authority. Never use:
 
@@ -281,6 +297,8 @@ location / {
     proxy_set_header X-Forwarded-Proto $scheme;
 }
 ```
+
+That snippet is an HTTP proxy example only. A production Compose file publishing `443:443` must also configure a TLS server block with `listen 443 ssl`, a certificate, a private key, and the internal-route deny rule before forwarding other paths. Port 80 should redirect to HTTPS. The NGINX public certificate is distinct from Gateway and Nexus internal certificates.
 
 ## 8. Secret Isolation
 
@@ -430,7 +448,7 @@ The rule to remember is:
 - [ ] Invalid signature, audience, algorithm, `kid`, expiry, and scope tests fail.
 - [ ] Key rotation has been tested.
 
-## 18. Learn the End-to-End Flow
+## 15. Learn the End-to-End Flow
 
 This section is a teaching guide for understanding and presenting the enhancement. Follow one request all the way through the system. The request used below is Gateway asking Nexus to accept a RAG job. The same identity flow is used for the ping endpoint.
 
@@ -580,7 +598,7 @@ A ping does not prove that:
 
 Those are separate tests and later implementation work.
 
-## 19. Hands-On Lab
+## 16. Hands-On Lab
 
 Complete this lab to connect the concepts to observable behavior.
 
@@ -625,7 +643,7 @@ After Compose and NGINX are configured:
 
 This demonstrates that public access and private service access follow different network paths.
 
-## 20. Debugging Guide
+## 17. Debugging Guide
 
 | Symptom | Likely layer | First things to inspect |
 |---|---|---|
@@ -654,7 +672,7 @@ Use this diagnostic order:
 
 This order follows the request from outside toward application code and avoids debugging the controller before transport and identity work.
 
-## 21. Suggested Team Presentation
+## 18. Suggested Team Presentation
 
 Use this order for a 10-minute walkthrough:
 
@@ -669,7 +687,7 @@ Use this order for a 10-minute walkthrough:
 9. **Limitations:** A ping proves authentication connectivity, not the future job, document, outbox, or RAG workflow.
 10. **Completion evidence:** Show the checklist and test results for both directions and the public edge.
 
-## 22. Teach It to Another Fresher
+## 19. Teach It to Another Fresher
 
 Use this analogy, then connect each part back to the real implementation:
 
@@ -696,7 +714,7 @@ Then ask the learner to answer these questions for every internal request:
 
 If the learner can answer those questions for both directions, they understand the core STS design rather than only memorizing configuration.
 
-## 15. Complete Implementation Runbook
+## 20. Complete Implementation Runbook
 
 This section converts the remaining checklist into an implementation sequence. Complete the sections in order. Do not move to the next section while the previous section's verification fails.
 
@@ -822,15 +840,14 @@ Configure Kestrel with environment variables or configuration:
     "InternalHttps": {
       "Url": "https://+:8081",
       "Certificate": {
-        "Path": "/run/secrets/gateway-server.pfx",
-        "Password": "${GATEWAY_CERT_PASSWORD}"
+        "Path": "/run/secrets/gateway-server.pfx"
       }
     }
   }
 }
 ```
 
-Use the equivalent Nexus certificate path in Nexus. Store certificate passwords in Docker Secrets or an external secret manager, not in committed JSON.
+The JSON above intentionally omits the password. Supply `Kestrel__Endpoints__InternalHttps__Certificate__Password` through deployment secret injection. Do not put a real password in committed JSON. Use the equivalent Nexus certificate path and secret for Nexus.
 
 ### Step 5: Keep Development HTTP explicit
 
@@ -849,7 +866,7 @@ Production must use HTTPS. Development HTTP is not a production security configu
 
 ### Step 6: Replace the Docker Compose topology
 
-The production Compose topology must contain NGINX, Gateway, Nexus, Redis, and Qdrant. Only NGINX has host `ports`.
+The production Compose topology must contain NGINX, Gateway, Nexus, Redis, and Qdrant. Only NGINX has host `ports`. This is a topology template, not a drop-in replacement: preserve the repository's database, storage, health-check, certificate, and application configuration when adapting it.
 
 ```yaml
 services:
@@ -878,7 +895,10 @@ services:
       - "8081"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: "http://+:8080;https://+:8081"
+      Kestrel__Endpoints__PublicHttp__Url: "http://+:8080"
+      Kestrel__Endpoints__InternalHttps__Url: "https://+:8081"
+      Kestrel__Endpoints__InternalHttps__Certificate__Path: /run/secrets/gateway-server.pfx
+      # Inject Kestrel__Endpoints__InternalHttps__Certificate__Password securely at deployment.
       Redis__Enable: "true"
       Redis__ConnectionString: "ai_engine_redis:6379,abortConnect=false"
     volumes:
@@ -901,7 +921,9 @@ services:
       - "8081"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: "https://+:8081"
+      Kestrel__Endpoints__InternalHttps__Url: "https://+:8081"
+      Kestrel__Endpoints__InternalHttps__Certificate__Path: /run/secrets/nexus-server.pfx
+      # Inject Kestrel__Endpoints__InternalHttps__Certificate__Password securely at deployment.
       Qdrant__Host: qdrant
       Qdrant__GrpcPort: "6334"
     volumes:
@@ -970,6 +992,22 @@ http {
         listen 80;
         server_name _;
 
+        location ~* ^/+internal(/|$) {
+            return 404;
+        }
+
+        location / {
+            return 308 https://$host$request_uri;
+        }
+    }
+
+    server {
+        listen 443 ssl;
+        server_name _;
+
+        ssl_certificate /etc/nginx/certs/public-fullchain.pem;
+        ssl_certificate_key /etc/nginx/certs/public-private-key.pem;
+
         client_max_body_size 100m;
 
         location ~* ^/+internal(/|$) {
@@ -1007,6 +1045,8 @@ http {
     }
 }
 ```
+
+The `~*` deny location must appear in both server blocks so internal routes return 404 over HTTP and HTTPS. The TLS certificate shown here is the public edge certificate. NGINX-to-Gateway public traffic is HTTP on the isolated edge network in this template; Gateway-to-Nexus uses the separate private HTTPS listener. If policy requires TLS on NGINX-to-Gateway too, configure an HTTPS Gateway upstream and have NGINX trust its internal CA.
 
 The `~*` is mandatory. It blocks uppercase variants such as `/Internal/...`.
 
@@ -1056,7 +1096,7 @@ Every internal controller action must specify both the service scheme and a poli
     Policy = "NexusJobsDispatch")]
 ```
 
-Register policies with a scope assertion:
+The shared authentication extension currently registers the two ping policies only. Register additional operation policies explicitly in Gateway or Nexus service registration. Example:
 
 ```csharp
 services.AddAuthorization(options =>
@@ -1103,7 +1143,7 @@ IssuerSigningKeyResolver = (_, _, kid, _) =>
 
 Keep the old and new public keys during the overlap period. Remove the old key only after `TokenLifetimeSeconds + ClockSkewSeconds` has elapsed after the signer switch.
 
-## 16. Final Verification Procedure
+## 21. Final Verification Procedure
 
 Run the following in order:
 
@@ -1153,7 +1193,7 @@ Expected: `401 Unauthorized` when directly testing the private listener.
 
 Test valid Gateway-to-Nexus and Nexus-to-Gateway calls using the registered `IHttpClientFactory` clients. Both calls must return `200` and the expected logical service name.
 
-## 17. Definition of Complete
+## 22. Definition of Complete
 
 This task is complete only when all of these are true:
 
