@@ -6,7 +6,7 @@ using AIEngineConnectivity.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
 #nullable disable
     public class EngineNotificationService : IEngineNotificationService

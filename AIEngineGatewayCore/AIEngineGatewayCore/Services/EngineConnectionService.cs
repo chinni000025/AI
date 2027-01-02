@@ -5,7 +5,7 @@ using AIEngineConnectivity.Models;
 using AIEngineConnectivity.Repositories;
 using AIEngineConnectivity.Services;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
 #nullable disable
     public class EngineConnectionService : IEngineConnectionService

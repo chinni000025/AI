@@ -8,7 +8,8 @@ namespace AIEngineGateway.Controllers
     public class ServiceAuthenticationController : ControllerBase
     {
         [HttpGet("ping")]
-        [Authorize(AuthenticationSchemes = ServiceAuthenticationDefaults.NexusScheme)]
+        [Authorize(AuthenticationSchemes = ServiceAuthenticationDefaults.NexusScheme,
+            Policy = "NexusAuthPing")]
         public IActionResult Ping()
         {
             return Ok(new

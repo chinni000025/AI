@@ -1,7 +1,7 @@
 ﻿using AIEngineConnectivity.Repositories;
 using AIEngineConnectivity.Services;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class EngineFileRecycleHandler(IEngineDriveRepository engineDriveRepository)
         : IRecycleItemHandler

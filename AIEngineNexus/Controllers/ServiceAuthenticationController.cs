@@ -9,7 +9,9 @@ namespace AIEngineNexus.Controllers
     public class ServiceAuthenticationController : ControllerBase
     {
         [HttpGet("ping")]
-        [Authorize(AuthenticationSchemes = ServiceAuthenticationDefaults.GatewayScheme)]
+        [Authorize(
+            AuthenticationSchemes = ServiceAuthenticationDefaults.GatewayScheme,
+            Policy = "GatewayAuthPing")]
         public IActionResult Ping()
         {
             return Ok(new

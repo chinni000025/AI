@@ -5,7 +5,7 @@ using AIEngineConnectivity.Services;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
 #nullable disable
     public class EncryptionService : IEncryptionService

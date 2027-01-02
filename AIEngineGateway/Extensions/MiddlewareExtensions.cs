@@ -1,5 +1,4 @@
 ﻿using AIEngineGateway.Middlewares;
-using Microsoft.AspNetCore.Builder;
 
 namespace AIEngineGateway.Extensions
 {
@@ -9,16 +8,32 @@ namespace AIEngineGateway.Extensions
         {
             app.UseMiddleware<GlobalExceptionMiddleware>();
             app.UseMiddleware<SecurityHeadersMiddleware>();
+
             app.UseHttpsRedirection();
             app.UseRouting();
-            app.UseCors("AllowAngular");
-            app.UseMiddleware<ServerRateLimitingMiddleware>();
-            app.UseAuthentication();
-            app.UseMiddleware<SpecificUserRateLimitingMiddleware>();
-            app.UseMiddleware<CurrentUserContextMiddleWare>();
-            app.UseRateLimiter();
-            app.UseAuthorization();
-            app.UseMiddleware<EncryptionMiddleware>();
+
+            app.UseWhen(context => !context.Request.Path.StartsWithSegments("/internal",
+                StringComparison.OrdinalIgnoreCase),
+                publicPipeline =>
+                {
+                    publicPipeline.UseCors("AllowAngular");
+                    publicPipeline.UseMiddleware<ServerRateLimitingMiddleware>();
+                    publicPipeline.UseAuthentication();
+                    publicPipeline.UseMiddleware<SpecificUserRateLimitingMiddleware>();
+                    publicPipeline.UseMiddleware<CurrentUserContextMiddleWare>();
+                    publicPipeline.UseRateLimiter();
+                    publicPipeline.UseAuthorization();
+                    publicPipeline.UseMiddleware<EncryptionMiddleware>();
+                });
+
+            app.UseWhen(context =>
+                    context.Request.Path.StartsWithSegments("/internal",
+                    StringComparison.OrdinalIgnoreCase),
+                internalPipeline =>
+                {
+                    internalPipeline.UseAuthentication();
+                    internalPipeline.UseAuthorization();
+                });
         }
     }
 }

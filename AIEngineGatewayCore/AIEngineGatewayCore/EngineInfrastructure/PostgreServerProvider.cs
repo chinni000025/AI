@@ -1,7 +1,7 @@
 ﻿using AIEngineConnectivity.DTOs;
 using AIEngineConnectivity.Services;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class PostgreServerProvider : IDataBaseProvider
     {

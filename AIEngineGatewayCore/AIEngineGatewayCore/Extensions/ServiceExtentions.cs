@@ -13,8 +13,7 @@ using AIEngineGateway.EngineInfrastructure.RateLimiter;
 using AIEngineGateway.EngineInfrastructure.UserRateLimiter;
 using AIEngineGateway.Helpers;
 using AIEngineGateway.Repositories;
-using AIEngineGateway.Services;
-using AIEngineGatewayCore.Services;
+using AIEngineGateway.service;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -42,6 +41,7 @@ namespace AIEngineGateway.Extensions
             Logger();
             AddEngineQuartzServices(services);
             EngineDriveRateLimiters(services);
+            AddGatewayToNexusHttpClients(services, config);
         }
 
         public static void EngineDataBaseServices(IServiceCollection services)
@@ -251,6 +251,50 @@ namespace AIEngineGateway.Extensions
             {
                 options.WaitForJobsToComplete = true;
             });
+        }
+
+
+        public static void EngineInternalServicePolicies(IServiceCollection services)
+        {
+            services.AddAuthorization(options =>
+            {
+                options.AddPolicy("NexusAuthPing",
+                    policy =>
+                    {
+                        policy.AddAuthenticationSchemes(ServiceAuthenticationDefaults.NexusScheme);
+                        policy.RequireAuthenticatedUser();
+                        policy.RequireAssertion(context => ServiceAuthenticationDefaults.HasScope(
+                                context.User,
+                                ServiceAuthenticationDefaults.NexusAuthPingScope));
+                    });
+            });
+        }
+
+        public static IServiceCollection AddGatewayToNexusHttpClients(IServiceCollection services, IConfiguration config)
+        {
+            var nexusBaseUrl = config["Nexus:InternalBaseUrl"];
+            if (string.IsNullOrWhiteSpace(nexusBaseUrl))
+                throw new InvalidOperationException("Configuration 'Nexus:InternalBaseUrl' is required.");
+
+            var nexusBaseAddress = new Uri(nexusBaseUrl, UriKind.Absolute);
+            services.AddHttpClient("NexusInternal", client =>
+            {
+                client.BaseAddress = nexusBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            }).AddHttpMessageHandler(sp => new ServiceTokenDelegatingHandler(
+                        sp.GetRequiredService<IServiceTokenIssuer>(),
+                        ServiceAuthenticationDefaults.NexusAuthPingScope));
+
+            services.AddHttpClient("NexusJobs", client =>
+            {
+                client.BaseAddress = nexusBaseAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+            })
+            .AddHttpMessageHandler(sp => new ServiceTokenDelegatingHandler(
+                    sp.GetRequiredService<IServiceTokenIssuer>(),
+                    ServiceAuthenticationDefaults.NexusDispatchScope));
+
+            return services;
         }
 
         public static void EngineDriveRateLimiters(IServiceCollection services)

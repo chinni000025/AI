@@ -3,8 +3,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
 
 namespace AIEngineConnectivity.ServiceAuthentication;
+
+//Service Authentication Configuration (JWT Authenctication configuration for the both the services).
 
 public static class ServiceAuthenticationExtensions
 {
@@ -12,7 +15,8 @@ public static class ServiceAuthenticationExtensions
         IConfiguration configuration, string authenticationScheme)
     {
         var options = configuration.GetSection(ServiceAuthenticationOptions.SectionName)
-          .Get<ServiceAuthenticationOptions>() ?? throw new InvalidOperationException("ServiceAuthenticationOptions configuration is missing.");
+                                   .Get<ServiceAuthenticationOptions>()
+                                ?? throw new InvalidOperationException("ServiceAuthenticationOptions configuration is missing.");
 
         Validate(options);
         var peerKey = RsaPemKeyLoader.LoadPublicKey(options.PeerPublicKeyPath);
@@ -21,27 +25,34 @@ public static class ServiceAuthenticationExtensions
         {
             jwt.RequireHttpsMetadata = true;
             jwt.SaveToken = false;
+            var trustedKey = new RsaSecurityKey(peerKey)
+            {
+                KeyId = options.KeyId
+            };
+
+            //Conditions.
             jwt.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuerSigningKey = true,
 
-                IssuerSigningKey = new RsaSecurityKey(peerKey),
+                IssuerSigningKeyResolver = (_, _, kid, _) =>
+                {
+                    if (!string.Equals(kid, options.KeyId, StringComparison.Ordinal))
+                    {
+                        return [];
+                    }
+
+                    return [trustedKey];
+                },
 
                 ValidateIssuer = true,
                 ValidIssuer = options.Audience,
-
                 ValidateAudience = true,
                 ValidAudience = options.Issuer,
-
                 ValidateLifetime = true,
                 RequireExpirationTime = true,
                 RequireSignedTokens = true,
-
-                ValidAlgorithms =
-                [
-                    SecurityAlgorithms.RsaSha256
-                ],
-
+                ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                 ClockSkew = TimeSpan.FromSeconds(options.ClockSkewSeconds),
                 NameClaimType = ServiceAuthenticationDefaults.ServiceNameClaim
             };
@@ -52,9 +63,11 @@ public static class ServiceAuthenticationExtensions
                 {
                     var principal = context.Principal;
                     var serviceName = principal?.FindFirst(ServiceAuthenticationDefaults.ServiceNameClaim)?.Value;
+                    var subject = principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
                     var scope = principal?.FindFirst(ServiceAuthenticationDefaults.ScopeClaim)?.Value;
 
-                    if (serviceName != options.Audience || string.IsNullOrWhiteSpace(scope))
+                    if (!string.Equals(serviceName, options.Audience, StringComparison.Ordinal) ||
+                        !string.Equals(subject, options.Audience, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(scope))
                     {
                         context.Fail("Invalid service identity or scope.");
                     }
@@ -62,6 +75,21 @@ public static class ServiceAuthenticationExtensions
                     return Task.CompletedTask;
                 }
             };
+        });
+
+        var policyName = authenticationScheme == ServiceAuthenticationDefaults.NexusScheme ? "NexusAuthPing" : "GatewayAuthPing";
+
+        var requiredScope = authenticationScheme == ServiceAuthenticationDefaults.NexusScheme
+                            ? ServiceAuthenticationDefaults.NexusAuthPingScope : ServiceAuthenticationDefaults.GatewayAuthPingScope;
+        //Authorization.
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(policyName, policy =>
+            {
+                policy.AddAuthenticationSchemes(authenticationScheme);
+                policy.RequireAuthenticatedUser();
+                policy.RequireAssertion(context => ServiceAuthenticationDefaults.HasScope(context.User, requiredScope));
+            });
         });
 
         return services;

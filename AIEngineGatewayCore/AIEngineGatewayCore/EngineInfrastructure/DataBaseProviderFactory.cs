@@ -1,6 +1,6 @@
 ﻿using AIEngineConnectivity.Constants;
 using AIEngineConnectivity.Services;
-using AIEngineGateway.Services;
+using AIEngineGateway.service;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AIEngineGateway.EngineInfrastructure

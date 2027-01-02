@@ -1,7 +1,7 @@
 ﻿using AIEngineConnectivity.Services;
 using System.Collections.Concurrent;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class UserSessionManager : IUserSessionManager
     {

@@ -3,7 +3,7 @@ using AIEngineConnectivity.Services;
 using AIEngineCore.Extensions;
 using AIEngineGateway.Extensions;
 using AIEngineGateway.Hub;
-using AIEngineGateway.Services;
+using AIEngineGateway.service;
 using AIEngineGateway.SpeechRecognition;
 using AIEngineRedis.Configurations;
 using AIEngineRedis.Extensions;

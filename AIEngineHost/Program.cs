@@ -1,4 +1,5 @@
 using AIEngineBridge;
+using AIEngineConnectivity.Services;
 using Serilog;
 
 class program
@@ -9,6 +10,7 @@ class program
         builder.Host.UseSerilog();
         builder.Services.InitializeEngineService(builder.Configuration);
         var app = builder.Build();
+        app.Services.GetRequiredService<IServiceTokenIssuer>();
         app.InitializeEnginePipeline();
         await app.RunAsync();
     }

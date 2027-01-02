@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class EngineConfigureService : IEngineDataBaseService
     {

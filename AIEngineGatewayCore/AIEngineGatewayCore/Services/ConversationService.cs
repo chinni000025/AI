@@ -11,7 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using static AIEngineConnectivity.Models.EngineProjectDtos;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
 #nullable disable
     public class ConversationService : IConversationService

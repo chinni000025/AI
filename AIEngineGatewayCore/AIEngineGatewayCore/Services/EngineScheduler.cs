@@ -4,7 +4,7 @@ using AIEngineConnectivity.Services;
 using AIEngineGateway.BackgroundServices.Jobs;
 using Quartz;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class EngineScheduler : IEngineScheduler
     {

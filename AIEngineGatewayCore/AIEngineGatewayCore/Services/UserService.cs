@@ -2,7 +2,7 @@
 using AIEngineConnectivity.Services;
 using Microsoft.AspNetCore.Http;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class UserService : IUserService
     {

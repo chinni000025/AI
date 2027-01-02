@@ -4,7 +4,7 @@ using AIEngineConnectivity.Models;
 using AIEngineConnectivity.Services;
 using Microsoft.Extensions.Options;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class TokenService : ITokenService
     {

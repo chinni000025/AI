@@ -17,7 +17,7 @@ using Microsoft.Extensions.Options;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class IdentityService : IIdentityService
     {

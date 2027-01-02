@@ -3,7 +3,7 @@ using AIEngineConnectivity.Repositories;
 using AIEngineConnectivity.Services;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class EngineRecycleBinService(IRepositoryWrapper repository, IServiceProvider serviceProvider) : IEngineRecycleBinService
     {

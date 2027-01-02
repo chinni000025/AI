@@ -3,7 +3,7 @@ using Microsoft.Data.SqlClient;
 using Npgsql;
 using static AIEngineConnectivity.Constants.EngineConstants;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
 #nullable disable
     public class DataBaseIntialiationServices

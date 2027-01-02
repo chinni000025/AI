@@ -2,7 +2,7 @@
 using AIEngineConnectivity.Services;
 using Microsoft.AspNetCore.Identity;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public class PasswordServices : IPasswordService
     {

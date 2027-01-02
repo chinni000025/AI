@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
-namespace AIEngineGateway.Services
+namespace AIEngineGateway.service
 {
     public static class JwtServiceConfiguration
     {
